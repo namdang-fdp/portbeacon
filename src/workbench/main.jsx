@@ -1,3 +1,8 @@
+import { Overview, memory } from "./Overview.jsx";
+import {
+  PortsIcon, HistoryIcon, CpuIcon, DockerIcon, DevicesIcon, LogsIcon,
+  GearIcon, SearchIcon, DownloadIcon, ArrowIcon, BranchIcon,
+} from "../icons";
 import React, { useEffect, useRef, useState } from "react";
 import { Docker } from "./Docker.jsx";
 import { Devices } from "./Devices.jsx";
@@ -19,11 +24,15 @@ function endpoint(address, port) {
   return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
 }
 
-function memory(bytes) {
-  if (!bytes) return "—";
-  const gib = bytes / 1073741824;
-  return gib >= 1 ? `${gib.toFixed(1)} GiB` : `${Math.round(bytes / 1048576)} MiB`;
-}
+const views = [
+  ["ports", "Listening ports", PortsIcon],
+  ["activity", "Port activity", HistoryIcon],
+  ["system", "System", CpuIcon],
+  ["docker", "Docker", DockerIcon],
+  ["devices", "Devices", DevicesIcon],
+  ["tools", "Local tools", LogsIcon],
+  ["settings", "Settings", GearIcon],
+];
 
 function useSnapshot() {
   const [state, setState] = useState({ ports: null, metrics: [], error: "" });
@@ -84,29 +93,32 @@ function Ports({ snapshot, onInspect, onSweep }) {
     return <tr key={`${endpoint(row.address, row.port)}/${row.pid}`}>
       <td className="mono"><strong>:{row.port}</strong></td>
       <td className="mono address">{row.address}</td>
-      <td><strong>{row.owner?.name || "Unknown process"}</strong>
-        {row.owner?.directory && <div className="path" title={row.owner.directory}>{row.owner.directory}</div>}
+      <td><div className={row.owner ? "process" : "process unknown"}>
+        <LogsIcon /><div><strong>{row.owner?.name || "Unknown process"}</strong>
+        {row.owner?.directory && <div className="path" title={row.owner.directory}>{row.owner.directory}</div>}</div></div>
       </td>
       <td className="mono">{row.pid || "—"}</td>
-      <td>{memory(row.owner?.memory)}</td>
-      <td><button disabled={!row.owner?.startedAt} onClick={() => onInspect(row.owner)}>Inspect</button></td>
+      <td className="mono">{memory(row.owner?.memory || null)}</td>
+      <td className="inspect"><button aria-label="Inspect" title="Inspect" disabled={!row.owner?.startedAt} onClick={() => onInspect(row.owner)}><span>Inspect</span> <ArrowIcon /></button></td>
     </tr>;
   }
   return <>
     <div className="section-title">
-      <div><h2>Listening ports</h2><p>Local TCP listeners and the processes that own them.</p></div>
-      <span className="count" aria-live="polite">{rows.length} {rows.length === 1 ? "listener" : "listeners"}</span>
+      <h2>Listening ports</h2>
+      <span className="count" aria-live="polite">{rows.length}</span>
+      <div className="exports"><DownloadIcon />
+        <button aria-label="Export CSV" disabled={!snapshot?.at} onClick={() => exportPorts("csv")}>CSV</button>
+        <button aria-label="Export JSON" disabled={!snapshot?.at} onClick={() => exportPorts("json")}>JSON</button>
+      </div>
+      <button className="kill" disabled={!snapshot?.at} onClick={onSweep}>Fast Kill…</button>
     </div>
     <div className="toolbar">
-      <input type="search" aria-label="Filter listeners" placeholder="Filter by port, process, PID or path" value={query} list="saved-filters" onChange={event => setQuery(event.target.value)} />
+      <div className="search"><SearchIcon /><input type="search" aria-label="Filter listeners" placeholder="Filter by port, process, PID or path" value={query} list="saved-filters" onChange={event => setQuery(event.target.value)} /></div>
       <datalist id="saved-filters">{savedFilters.map(filter => <option key={filter} value={filter} />)}</datalist>
       <button disabled={!query.trim()} onClick={() => setSavedFilters(filters => filters.includes(query.trim()) ? filters.filter(filter => filter !== query.trim()) : [...filters, query.trim()])}>
         {savedFilters.includes(query.trim()) ? "Remove saved filter" : "Save filter"}
       </button>
-      <label><input type="checkbox" checked={group} onChange={event => setGroup(event.target.checked)} /> Group by process family</label>
-      <button disabled={!snapshot?.at} onClick={onSweep}>Fast Kill…</button>
-      <button disabled={!snapshot?.at} onClick={() => exportPorts("csv")}>Export CSV</button>
-      <button disabled={!snapshot?.at} onClick={() => exportPorts("json")}>Export JSON</button>
+      <button className="group" aria-pressed={group} title="Group by process family" onClick={() => setGroup(!group)}><BranchIcon />Group by family</button>
     </div>
     {exportMessage && <p role="status" className="notice">{exportMessage}</p>}
     <div className="sheet">
@@ -260,30 +272,26 @@ function App() {
   const [process, setProcess] = useState(null);
   const [batch, setBatch] = useState(null);
   const { ports, metrics, error } = useSnapshot();
-  const ram = metrics.at(-1)?.memory;
   return <div className="app-shell">
-    <aside>
-      <div className="brand"><img src="/portbeacon-logo.svg" alt="" /><div><strong>PortBeacon</strong><small>GO PREVIEW</small></div></div>
+    <header className="topbar">
+      <h1><img src="/workbench-logo.svg" alt="" />PortBeacon</h1>
       <nav aria-label="Views">
-        <button aria-current={view === "ports" ? "page" : undefined} onClick={() => setView("ports")}>Listening ports</button>
-        <button aria-current={view === "activity" ? "page" : undefined} onClick={() => setView("activity")}>Port activity</button>
-        <button aria-current={view === "system" ? "page" : undefined} onClick={() => setView("system")}>System</button>
-        <button aria-current={view === "docker" ? "page" : undefined} onClick={() => setView("docker")}>Docker</button>
-        <button aria-current={view === "devices" ? "page" : undefined} onClick={() => setView("devices")}>Devices</button>
-        <button aria-current={view === "tools" ? "page" : undefined} onClick={() => setView("tools")}>Local tools</button>
-        <button aria-current={view === "settings" ? "page" : undefined} onClick={() => setView("settings")}>Settings</button>
+        {views.map(([id, label, Icon]) =>
+          <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
+            <Icon />{label}
+          </button>)}
       </nav>
-      <div className="runtime"><span className={error ? "indicator error" : "indicator"} />{error ? "Core unavailable" : ports?.at ? "Go core connected" : "Connecting to Go"}</div>
-    </aside>
-    <main>
-      <header className="main-header">
-        <div><h1>Local workspace</h1><p>{ports?.at ? `Last scan ${new Date(ports.at).toLocaleTimeString()}` : "Connecting to the local port monitor"}</p></div>
-        {ram && <div className="memory"><span>HOST MEMORY</span><strong>{memory(ram.used)} <small>/ {memory(ram.total)}</small></strong></div>}
-      </header>
+      <div className="runtime">
+        <span className={error ? "indicator error" : "indicator"} />
+        {error ? "Core unavailable" : ports?.at ? <time title="Last scan">{new Date(ports.at).toLocaleTimeString()}</time> : "Connecting…"}
+      </div>
+    </header>
+    <main className={view === "ports" ? "dashboard" : ""}>
       {error && <p className="notice" role="status">{error}</p>}
-      <section aria-label={{ ports: "Listening ports", activity: "Port activity", system: "System", docker: "Docker", devices: "Devices", tools: "Local tools", settings: "Settings" }[view]}>
+      <section aria-label={views.find(([id]) => id === view)[1]}>
         {view === "ports" ? <Ports snapshot={ports} onInspect={setProcess} onSweep={() => setBatch({ process: null })} /> : view === "activity" ? <History /> : view === "system" ? <System metrics={metrics} /> : view === "docker" ? <Docker request={request} /> : view === "devices" ? <Devices request={request} /> : view === "tools" ? <Tools request={request} onInspect={setProcess} /> : <Settings theme={theme} onTheme={setTheme} />}
       </section>
+      {view === "ports" && <Overview metrics={metrics} listeners={ports?.listeners ?? []} />}
     </main>
     {process && <ProcessDialog target={process} onClose={() => setProcess(null)} onFamily={target => { setProcess(null); setBatch({ process: target }); }} />}
     {batch && <StopBatch request={request} process={batch.process} onClose={() => setBatch(null)} />}
