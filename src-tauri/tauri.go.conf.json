@@ -1,0 +1,21 @@
+{
+  "build": {
+    "devUrl": "http://localhost:1420/workbench.html"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "PortBeacon — Go Preview",
+        "url": "workbench.html",
+        "width": 1180,
+        "height": 800,
+        "minWidth": 560,
+        "minHeight": 420,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "externalBin": ["binaries/portbeacon-core"]
+  }
+}

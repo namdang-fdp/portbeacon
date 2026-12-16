@@ -25,3 +25,6 @@ dist-ssr
 
 # Tooling scratch
 .hallmark
+
+# Locally compiled Go sidecars
+/src-tauri/binaries/

@@ -319,6 +319,11 @@ working app. Translation fixes are the easiest contribution to make here.
 
 ## Build from source
 
+The Go and JavaScript rewrite has a separate preview profile. Run
+`npm run go:dev` to open it in Tauri. Go is required to build the sidecar.
+See the [preview review notes](tasks/review-go-preview.md) for platform checks
+and feature gaps.
+
 Prerequisites: [Rust](https://rustup.rs), Node 24+, and the
 [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your
 platform.
