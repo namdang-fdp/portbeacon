@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PortBeacon harness</title>
+    <script>
+      // Stubbed Tauri bridge. Mirrors the verification pattern in CLAUDE.md:
+      // fixtures in, every command call recorded, and window.confirm sabotaged
+      // so anything still depending on it silently does nothing (as it would in
+      // the real WKWebView).
+      window.confirm = () => undefined;
+      window.prompt = () => undefined;
+      window.__calls = [];
+
+      const ports = [
+        { pid: 100, port: 3000, name: "node", detail: "~/dev/shop", memory: 220 * 1048576, family: 100 },
+        { pid: 101, port: 3001, name: "node", detail: "~/dev/shop worker", memory: 180 * 1048576, family: 100 },
+        { pid: 200, port: 5173, name: "node", detail: "~/dev/PortBeacon vite", memory: 90 * 1048576, family: 200 },
+        { pid: 300, port: 5432, name: "postgres", detail: "/usr/local/var/postgres", memory: 60 * 1048576, family: 300 },
+        { pid: 400, port: 8080, name: "java", detail: "gradle daemon", memory: 1600 * 1048576, family: 400 },
+      ];
+
+      const history = [
+        { at: Date.now() - 5000, kind: "opened", port: 3000, pid: 100, name: "node", detail: "~/dev/shop", previous: null },
+        { at: Date.now() - 60000, kind: "taken", port: 8080, pid: 400, name: "java", detail: "gradle daemon", previous: "node" },
+        { at: Date.now() - 300000, kind: "closed", port: 4000, pid: 99, name: "python", detail: "~/dev/api", previous: null },
+      ];
+
+      const detail = {
+        pid: 100, name: "node", command: "node server.js", cwd: "/Users/dev/shop",
+        user: "dev", memory: 220 * 1048576, cpu: 12.5, uptime: 3725,
+        ancestors: [{ pid: 1, name: "launchd" }, { pid: 50, name: "zsh" }],
+        children: [{ pid: 101, name: "node" }],
+        open_files: 42, files_sample: ["/Users/dev/shop/server.js", "/usr/lib/libc.dylib"],
+        connections: ["TCP *:3000 (LISTEN)", "TCP 127.0.0.1:3000->127.0.0.1:51234 (ESTABLISHED)"],
+        lsof_error: null,
+      };
+
+      const listeners = new Map();
+      const channels = new Map();
+      let nextCb = 1;
+
+      const started = Date.now();
+      const systemSamples = Array.from({ length: 181 }, (_, i) => ({
+        at: started - (180 - i) * 5000,
+        cpu: 25 + 14 * Math.sin(i / 8) + 7 * Math.cos(i * 1.9),
+        memory: 58 + 6 * Math.sin(i / 25) + 2 * Math.cos(i / 3),
+        gpu: 16 + 9 * Math.sin(i / 13),
+      }));
+
+      const appId = "a".repeat(64);
+      const cacheId = "b".repeat(64);
+      let containers = [
+        {
+          id: appId, name: "shop-web", image: "nginx:alpine", state: "running", status: "Up 2 minutes",
+          project: "shop", service: "web",
+          ports: [{ host: "0.0.0.0", hostStart: 3000, hostEnd: 3000, containerStart: 80, containerEnd: 80, protocol: "tcp" }],
+        },
+        { id: cacheId, name: "local-cache", image: "redis:7", state: "exited", status: "Exited (0)", project: "", service: "", ports: [] },
+      ];
+
+      function sendChannel(id, message) {
+        const channel = channels.get(id);
+        if (channel) window[`_${id}`]?.({ index: channel.index++, message });
+      }
+
+      function registerChannel(kind, value) {
+        const id = typeof value === "string" ? Number(value.split(":").at(-1)) : value.id;
+        channels.set(id, { kind, index: 0 });
+        return id;
+      }
+
+      window.__emitDocker = (kind, message) => {
+        for (const [id, channel] of channels) {
+          if (channel.kind === kind) sendChannel(id, message);
+        }
+      };
+
+      /** Commands this fake machine has no tool for. Add ids, then refresh. */
+      window.__missing = new Set();
+      /** Retunable at runtime, so one page can play several machines. */
+      window.__fixtures = null;
+
+      const fixtures = {
+        get_listening_ports: () => ports.map((row) => ({ cpu: 0, disk: 0, gpu: null, gpu_memory: 0, lan: false, ai: null, ...row })),
+        get_system_overview: () => {
+          const latest = systemSamples[systemSamples.length - 1];
+          return {
+            samples: systemSamples,
+            stats: {
+              cpu: latest.cpu, gpu: latest.gpu,
+              memory_total: 16 * 1073741824,
+              memory_used: latest.memory / 100 * 16 * 1073741824,
+              disk_total: 994 * 1073741824,
+              disk_used: 806 * 1073741824,
+              disk_name: "/System/Volumes/Data",
+            },
+            port_count: new Set(ports.map((row) => row.port)).size,
+          };
+        },
+        // CPU lands in the red band and disk in the amber one, so one load of
+        // the harness shows every gauge state at once. CPU, GPU and memory
+        // drift on each poll — a frozen reading is the bug this panel had.
+        get_system_stats: () => {
+          const drift = (base, spread) => base + (Math.random() - 0.5) * spread;
+          return {
+            cpu: drift(91, 12),
+            gpu: drift(46, 30),
+            memory_total: 16 * 1073741824,
+            memory_used: drift(9.6, 1.2) * 1073741824,
+            disk_total: 994 * 1073741824,
+            disk_used: 806 * 1073741824,
+            disk_name: "/System/Volumes/Data",
+          };
+        },
+        get_port_history: () => history,
+        clear_port_history: () => null,
+        set_locale: () => null,
+        set_watch_settings: () => null,
+        process_detail: () => detail,
+        start_logs: () => null,
+        stop_logs: () => null,
+        // 300 (postgres) refuses, which exercises the elevation retry prompt.
+        kill_processes: (a) => ({
+          killed: a.pids.filter((p) => p !== 300),
+          children: a.pids.includes(100) ? [1001, 1002] : [],
+          denied: a.pids.filter((p) => p === 300),
+          missing: [],
+          elevation: "PortBeacon will ask for your password.",
+        }),
+        kill_processes_elevated: () => null,
+        list_avds: () => [{ name: "Pixel_7_API_34", serial: "emulator-5554" }],
+        list_simulators: () => [
+          { udid: "UDID-1", name: "iPhone 17 Pro", state: "Booted", runtime: "iOS 26.3" },
+          { udid: "UDID-2", name: "iPad Air", state: "Shutdown", runtime: "iOS 26.3" },
+        ],
+        list_runtimes: () => [],
+        list_docker_containers: () => ({ local: true, containers }),
+        watch_docker_events: ({ events }) => { registerChannel("events", events); },
+        stream_docker_logs: ({ logs }) => {
+          const id = registerChannel("logs", logs);
+          sendChannel(id, { kind: "lines", lines: ["nginx ready", "GET /health 200"] });
+        },
+        stop_docker_stream: ({ channelId }) => {
+          const channel = channels.get(channelId);
+          if (channel) window[`_${channelId}`]?.({ index: channel.index, end: true });
+          channels.delete(channelId);
+        },
+        docker_container_stats: () => ({ cpu: "0.14%", memory: "9 MiB / 2 GiB", memory_percent: "0.45%" }),
+        docker_container_action: ({ id, action }) => {
+          if (action === "remove") containers = containers.filter((row) => row.id !== id);
+          else containers = containers.map((row) => row.id === id ? {
+            ...row, state: action === "stop" ? "exited" : "running", status: action === "stop" ? "Exited (0)" : "Up 1 second",
+          } : row);
+          window.__emitDocker("events", { kind: "changed" });
+        },
+        launch_avd: () => null, stop_avd: () => null, wipe_avd: () => null, restart_avd: () => null,
+        boot_simulator: () => null, shutdown_simulator: () => null, erase_simulator: () => null, restart_simulator: () => null,
+        runtime_action: () => null,
+        export_snapshot: () => "/Users/dev/Downloads/portbeacon-snapshot.json",
+        export_logs: (a) => `/Users/dev/Downloads/portbeacon-${a.source.replace(/[:.\/]/g,"-")}.log`,
+      };
+
+      window.__fixtures = fixtures;
+
+      window.__TAURI_INTERNALS__ = {
+        transformCallback(cb) {
+          const id = nextCb++;
+          window[`_${id}`] = cb;
+          return id;
+        },
+        unregisterCallback(id) {
+          delete window[`_${id}`];
+        },
+        invoke(cmd, args) {
+          window.__calls.push({ cmd, args });
+          if (cmd === "plugin:event|listen") {
+            const id = nextCb++;
+            listeners.set(id, { event: args.event, fn: window[`_${args.handler}`] });
+            return Promise.resolve(id);
+          }
+          if (cmd === "plugin:event|unlisten") return Promise.resolve(null);
+          if (cmd.startsWith("plugin:")) return Promise.resolve(null);
+          // `__missing` stands in for a toolchain this machine does not have:
+          // no Android SDK, no Xcode, no Docker. One of them failing must
+          // never blank the other two panels.
+          if (window.__missing.has(cmd))
+            return Promise.reject(`${cmd} not found: No such file or directory`);
+          const f = fixtures[cmd];
+          if (!f) return Promise.reject(`no fixture for ${cmd}`);
+          return Promise.resolve(f(args || {}));
+        },
+      };
+
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener(_event, eventId) {
+          listeners.delete(eventId);
+        },
+      };
+
+      // Delivers to every live listener for that event, so a StrictMode double
+      // mount behaves the way the real event plugin does.
+      window.__emit = (event, payload) => {
+        let n = 0;
+        for (const [id, l] of listeners)
+          if (l.event === event) {
+            n++;
+            l.fn({ event, id, payload });
+          }
+        return n;
+      };
+      window.__since = (n) => window.__calls.slice(n).map((c) => c.cmd + " " + JSON.stringify(c.args ?? {}));
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

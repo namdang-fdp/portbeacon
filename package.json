@@ -1,0 +1,86 @@
+{
+  "name": "portbeacon",
+  "private": true,
+  "version": "0.6.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "check": "node scripts/check.mjs && node scripts/risk.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/space-grotesk": "^5.3.0",
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-autostart": "^2.5.1",
+    "@tauri-apps/plugin-opener": "^2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^3.11.3"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.4"
+  },
+  "description": "Find what's using a port and stop it. Open-source menu-bar app for listening ports, the processes behind them, and the emulators, simulators and containers that opened them. macOS, Linux, Windows.",
+  "license": "MIT",
+  "author": "Dorriss",
+  "homepage": "https://github.com/namdang-fdp/portbeacon",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/namdang-fdp/portbeacon.git"
+  },
+  "bugs": {
+    "url": "https://github.com/namdang-fdp/portbeacon/issues"
+  },
+  "keywords": [
+    "port",
+    "ports",
+    "port-manager",
+    "port-monitor",
+    "kill-port",
+    "kill-process",
+    "process-manager",
+    "process-killer",
+    "lsof",
+    "netstat",
+    "eaddrinuse",
+    "address-already-in-use",
+    "localhost",
+    "developer-tools",
+    "devtools",
+    "menubar",
+    "menu-bar-app",
+    "system-tray",
+    "tray",
+    "desktop-app",
+    "tauri",
+    "tauri-app",
+    "rust",
+    "react",
+    "typescript",
+    "macos",
+    "linux",
+    "windows",
+    "cross-platform",
+    "android-emulator",
+    "ios-simulator",
+    "docker",
+    "ollama",
+    "adb",
+    "simctl",
+    "open-source",
+    "i18n",
+    "rtl"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  }
+}

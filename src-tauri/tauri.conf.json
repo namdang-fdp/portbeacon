@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PortBeacon",
+  "version": "../package.json",
+  "identifier": "com.dorriss.portbeacon",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "PortBeacon",
+        "width": 1180,
+        "height": 800,
+        "minWidth": 560,
+        "minHeight": 420,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "publisher": "Dorriss",
+    "copyright": "Copyright © 2026 Mustafa Savul",
+    "licenseFile": "../LICENSE",
+    "resources": {
+      "../LICENSE": "LICENSE"
+    },
+    "category": "DeveloperTool",
+    "shortDescription": "Find what's using a port and stop it.",
+    "longDescription": "PortBeacon shows every listening port on your machine, which process owns it, and which project that process was started from — then lets you stop it in one click, taking its child processes with it. A graphical answer to lsof -i, netstat -ano and EADDRINUSE. It also manages the Android emulators, iOS simulators, Docker containers, Ollama models and JVM build daemons that opened half of those ports. Lives in the menu bar; no telemetry, no account, no network calls. macOS, Linux and Windows, in 28 languages.",
+    "linux": {
+      "deb": {
+        "depends": [
+          "lsof"
+        ]
+      },
+      "rpm": {
+        "depends": [
+          "lsof"
+        ]
+      }
+    }
+  }
+}

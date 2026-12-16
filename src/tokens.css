@@ -1,0 +1,79 @@
+:root {
+  color-scheme: light;
+  --font-body: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --text-xs: 0.6875rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-title: clamp(1.625rem, 2.7vw, 2rem);
+
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2rem;
+  --space-2xl: 3rem;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --duration: 150ms;
+
+  --surface: #ffffff;
+  --surface-sidebar: #f8f8f6;
+  --surface-muted: #f7f7f5;
+  --surface-hover: #f1f0ed;
+  --border: #e7e5e1;
+  --border-control: #dcd9d3;
+  --color-ink: #211f1c;
+  --color-ink-2: #45423d;
+  --color-muted: #6a665f;
+  --color-accent: #9e4229;
+  --color-accent-soft: #f9eee8;
+  --color-brand: #a3452d;
+  --color-brand-ink: #ffffff;
+  --color-primary: #25231f;
+  --color-on-primary: #ffffff;
+  --color-focus: #a3452d;
+  --color-live: #24734c;
+  --color-live-soft: #edf6ef;
+  --color-warn: #8a570d;
+  --color-warn-soft: #fcf3e2;
+  --color-danger: #a33535;
+  --color-danger-solid: #a33535;
+  --color-danger-soft: #fbefed;
+  --color-on-danger: #ffffff;
+  --color-backdrop: rgb(29 25 22 / 32%);
+  --color-shadow: rgb(29 25 22 / 12%);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #191817;
+  --surface-sidebar: #151413;
+  --surface-muted: #201f1d;
+  --surface-hover: #282623;
+  --border: #302e2a;
+  --border-control: #45413c;
+  --color-ink: #f1efec;
+  --color-ink-2: #d3cfc8;
+  --color-muted: #aaa39a;
+  --color-accent: #efab92;
+  --color-accent-soft: #35241e;
+  --color-brand: #e89a7d;
+  --color-brand-ink: #281711;
+  --color-primary: #eeebe6;
+  --color-on-primary: #221f1c;
+  --color-focus: #ec9d82;
+  --color-live: #81c9a0;
+  --color-live-soft: #202d24;
+  --color-warn: #e4bd79;
+  --color-warn-soft: #342a1b;
+  --color-danger: #f1a4a0;
+  --color-danger-solid: #a33535;
+  --color-danger-soft: #362120;
+  --color-backdrop: rgb(0 0 0 / 58%);
+  --color-shadow: rgb(0 0 0 / 34%);
+}
