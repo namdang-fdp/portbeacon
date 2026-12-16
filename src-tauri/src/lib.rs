@@ -1,21 +1,37 @@
+#[cfg(not(feature = "go-preview"))]
 mod ai;
+#[cfg(not(feature = "go-preview"))]
 mod avd;
+#[cfg(not(feature = "go-preview"))]
 mod docker;
+#[cfg(not(feature = "go-preview"))]
 mod export;
+#[cfg(not(feature = "go-preview"))]
 mod gpu;
+#[cfg(not(feature = "go-preview"))]
 mod i18n;
+#[cfg(not(feature = "go-preview"))]
 mod logs;
+#[cfg(not(feature = "go-preview"))]
 #[cfg(target_os = "macos")]
 mod menu;
+#[cfg(not(feature = "go-preview"))]
 mod ports;
+#[cfg(not(feature = "go-preview"))]
 mod procinfo;
+#[cfg(not(feature = "go-preview"))]
 mod runtimes;
+#[cfg(not(feature = "go-preview"))]
 mod sim;
+#[cfg(not(feature = "go-preview"))]
 mod tray;
+#[cfg(not(feature = "go-preview"))]
 mod watch;
 
+#[cfg(not(feature = "go-preview"))]
 use tauri::{Emitter, Manager};
 
+#[cfg(not(feature = "go-preview"))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -106,4 +122,30 @@ pub fn run() {
                 app.state::<docker::Streams>().stop_all();
             }
         });
+}
+
+#[cfg(feature = "go-preview")]
+mod bridge;
+#[cfg(feature = "go-preview")]
+mod workbench_tray;
+
+#[cfg(feature = "go-preview")]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .manage(bridge::Bridge::default())
+        .invoke_handler(tauri::generate_handler![bridge::go_request])
+        .setup(|app| {
+            if let Err(err) = workbench_tray::init(app.handle()) {
+                eprintln!("PortBeacon tray unavailable: {err}");
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running PortBeacon preview");
 }

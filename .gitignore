@@ -1,5 +1,6 @@
 # Logs
 logs
+!/backend/internal/logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -25,3 +26,6 @@ dist-ssr
 
 # Tooling scratch
 .hallmark
+
+# Locally compiled Go sidecars
+/src-tauri/binaries/
