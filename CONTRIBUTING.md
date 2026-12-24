@@ -1,24 +1,46 @@
 # Contributing to PortBeacon
 
-Thanks for taking the time. Bug reports, translations and small focused pull
-requests are all welcome.
+Thanks for taking the time. Bug reports and small focused pull requests are all welcome.
+
+## The flow
+
+1. **Open an issue** and wait for a yes before large work. Small fixes and
+   translations can go straight to a pull request.
+2. **Branch** from `main`.
+3. **Open a pull request.** It merges when CI is green and it has a line in
+   `CHANGELOG.md` under `## [Unreleased]` (skip that for changes no user would
+   notice: CI, tests, typos).
+
+New to the code? Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) first.
 
 ## Getting set up
 
-Prerequisites: [Rust](https://rustup.rs), Node 24+, and the
+Prerequisites: [Rust](https://rustup.rs), [Go](https://go.dev/dl/) 1.25+,
+[golangci-lint](https://golangci-lint.run/), Node 24+, and the
 [Tauri system dependencies](https://tauri.app/start/prerequisites/).
 
 ```bash
 npm install
-npm run tauri dev
+npm run tauri dev          # builds the Go core, then opens the app
 ```
 
 ```bash
 npm run build              # tsc + vite
-npm run check              # locale keys, placeholders, version, kill warnings
-cd src-tauri && cargo test
+npm run check              # version, locale keys, kill warnings
+go -C backend test -race ./...
+cd backend && gofmt -l . && golangci-lint run
 cd src-tauri && cargo fmt && cargo clippy --all-targets -- -D warnings
 ```
+
+The earlier Rust and TypeScript app is behind the `legacy` feature. CI still
+builds and tests it:
+
+```bash
+npm run legacy:dev
+cd src-tauri && cargo test --features legacy
+```
+
+[`ci.yml`](.github/workflows/ci.yml) is the source of truth for what must pass.
 
 Touching anything inside a `#[cfg(target_os = ...)]` block? Check the Windows
 target too — CI compiles all three, and a variable that only one platform's
@@ -39,7 +61,7 @@ headers — so CI is the only Linux check.
   `window.confirm` returns without showing anything in the Tauri webview, which
   is why `Confirm.tsx` exists. Never reach for `window.confirm` or
   `window.prompt`.
-- **`harness.html` is there for this.** Open it with `npm run dev` at
+- **`harness.html` does this for the legacy app.** Open it with `npm run dev` at
   [/harness.html](http://localhost:1420/harness.html): it stubs
   `window.__TAURI_INTERNALS__.invoke` with fixtures, records every command
   call in `window.__calls`, and sabotages `window.confirm` / `window.prompt`
@@ -57,46 +79,36 @@ headers — so CI is the only Linux check.
 - **Read [CLAUDE.md](CLAUDE.md)** — it records the decisions that already have
   an answer and the traps that already cost someone a day.
 
-## Adding or fixing a translation
-
-No build step:
-
-- `src/locales/<tag>.ts` — the window. Copy `en.ts`, translate the values, and
-  add one row to `src/locales/index.ts`. Any key you omit falls back to
-  English, so a partial translation is welcome.
-- `src-tauri/src/i18n.rs` — the thirteen strings in the menu-bar menu. Add one
-  table for your language and one row to `LOCALES`.
-
-Set `rtl: true` on the registry row for a right-to-left language. Style with
-logical properties (`margin-inline-start`, `text-align: end`) so the layout
-keeps mirroring itself; `left` and `right` do not belong in this stylesheet.
-
-Keep `{name}` placeholders intact and leave technical terms (PID, CPU, port
-numbers) alone. Then:
-
-```bash
-npm run check
-```
-
-It fails on a typo'd key, a dropped placeholder, or a language missing from
-the registry, and prints per-language coverage.
-
 ## Commit messages
 
-Conventional commits: `feat:`, `fix:`, `refactor:`, `docs:`, `chore:`.
+[Conventional Commits](https://www.conventionalcommits.org/):
+`type(scope): what changed`, in the imperative, lower case. Types in use:
+`feat`, `fix`, `refactor`, `docs`, `test`, `ci`, `chore`. The scope is optional
+and names an area, for example `fix(docker): ...`.
 
 ## Releasing (maintainers)
 
 Version lives in two files: `package.json` and `src-tauri/Cargo.toml`.
 `tauri.conf.json` reads it out of `package.json`, and `npm run check` fails if
-the two disagree. Bump both, then push a matching tag:
+the two disagree. Bump both, rename `## [Unreleased]` in `CHANGELOG.md` to
+`## [X.Y.Z]`, leave a new empty
+`## [Unreleased]` above it, merge that to `main`, then push a matching tag:
 
 ```bash
-git tag v0.2.0 && git push origin v0.2.0
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-`.github/workflows/release.yml` builds macOS, Linux and Windows bundles and
-opens a draft release. Edit the notes, then publish.
+Push that one tag, never `git push --tags`: a clone with portiye as a remote
+also holds its old tags, and each would start a release.
+
+`.github/workflows/release.yml` refuses a tag that does not match the version or
+has no changelog section. Otherwise it drafts a release with that section as the
+notes, and attaches the macOS, Linux and Windows installers. Check it, then
+publish.
+
+## Security
+
+Do not open a public issue for a vulnerability. See [SECURITY.md](SECURITY.md).
 
 ## Code of Conduct
 

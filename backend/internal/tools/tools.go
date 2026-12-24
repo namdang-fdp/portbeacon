@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/namdang-fdp/portbeacon/backend/internal/ports"
 	"github.com/shirou/gopsutil/v4/process"
 )
 
@@ -72,7 +73,7 @@ func AI(ctx context.Context) ([]Process, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		executable, _ := proc.NameWithContext(ctx)
+		executable := ports.Name(ctx, proc)
 		if name := aiName(executable); name != "" {
 			result = append(result, info(ctx, proc, name))
 		}

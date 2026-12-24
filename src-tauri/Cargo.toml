@@ -1,11 +1,10 @@
 [package]
 name = "portbeacon"
-version = "0.6.0"
+version = "1.0.0"
 description = "Find what's using a port and stop it: listening ports, the processes behind them, and local dev runtimes, from the menu bar"
 authors = ["Dorriss"]
 license = "MIT"
 repository = "https://github.com/namdang-fdp/portbeacon"
-homepage = "https://github.com/namdang-fdp/portbeacon"
 readme = "../README.md"
 keywords = ["ports", "lsof", "process", "tauri", "devtools"]
 categories = ["development-tools", "command-line-utilities", "gui"]
@@ -28,11 +27,11 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sysinfo = "0.39.6"
+sysinfo = { version = "0.39.6", optional = true }
 tauri-plugin-autostart = "2.5.1"
-tauri-plugin-shell = { version = "=2.3.5", optional = true }
-
-tokio = { version = "1", features = ["time"], optional = true }
+tauri-plugin-shell = "=2.3.5"
+tokio = { version = "1", features = ["sync", "time"] }
 
 [features]
-go-preview = ["dep:tauri-plugin-shell", "dep:tokio"]
+# The Rust and TypeScript app this one replaced. Not released.
+legacy = ["dep:sysinfo"]

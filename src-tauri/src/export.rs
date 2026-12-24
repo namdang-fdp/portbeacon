@@ -6,6 +6,7 @@
 
 use serde_json::Value;
 use std::path::PathBuf;
+use tauri::{AppHandle, Manager, Runtime};
 
 /// RFC 4180: quote when the field holds a comma, quote or newline; a literal
 /// quote is doubled. Getting this wrong silently corrupts every export that
@@ -13,6 +14,16 @@ use std::path::PathBuf;
 fn csv_field(raw: &str) -> String {
     if raw.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", raw.replace('"', "\"\""))
+    } else {
+        raw.to_string()
+    }
+}
+
+/// A spreadsheet runs a cell that starts like a formula, and a process can be
+/// named anything. The leading quote is how a cell says it is text.
+fn as_text(raw: &str) -> String {
+    if raw.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
+        format!("'{raw}")
     } else {
         raw.to_string()
     }
@@ -38,7 +49,7 @@ fn to_csv(rows: &[Value]) -> String {
             .map(|h| {
                 let cell = row.get(h.as_str()).unwrap_or(&Value::Null);
                 csv_field(&match cell {
-                    Value::String(s) => s.clone(),
+                    Value::String(s) => as_text(s),
                     Value::Null => String::new(),
                     other => other.to_string(),
                 })
@@ -57,9 +68,12 @@ fn safe_name(raw: &str) -> String {
     raw.replace(['/', '\\', ':', '.'], "-")
 }
 
-fn downloads_dir() -> PathBuf {
-    crate::ports::home_dir()
-        .map(|h| PathBuf::from(h).join("Downloads"))
+/// The OS's own answer, because the folder is not called "Downloads" on every
+/// desktop.
+fn downloads_dir<R: Runtime>(app: &AppHandle<R>) -> PathBuf {
+    app.path()
+        .download_dir()
+        .ok()
         .filter(|p| p.exists())
         .unwrap_or_else(std::env::temp_dir)
 }
@@ -68,8 +82,13 @@ fn downloads_dir() -> PathBuf {
 ///
 /// `stamp` comes from the UI: the webview owns the user's locale and clock,
 /// and a filename built there needs no timezone handling here.
-#[tauri::command]
-pub fn export_snapshot(rows: Vec<Value>, format: String, stamp: String) -> Result<String, String> {
+#[tauri::command(async)]
+pub fn export_snapshot<R: Runtime>(
+    app: AppHandle<R>,
+    rows: Vec<Value>,
+    format: String,
+    stamp: String,
+) -> Result<String, String> {
     let body = match format.as_str() {
         "csv" => to_csv(&rows),
         "json" => serde_json::to_string_pretty(&rows)
@@ -78,7 +97,7 @@ pub fn export_snapshot(rows: Vec<Value>, format: String, stamp: String) -> Resul
     };
 
     // The stamp is used in a filename, so it must not carry a path separator.
-    let path = downloads_dir().join(format!("portbeacon-{}.{format}", safe_name(&stamp)));
+    let path = downloads_dir(&app).join(format!("portbeacon-{}.{format}", safe_name(&stamp)));
 
     std::fs::write(&path, body).map_err(|e| format!("could not write {}: {e}", path.display()))?;
     Ok(path.to_string_lossy().into_owned())
@@ -86,9 +105,14 @@ pub fn export_snapshot(rows: Vec<Value>, format: String, stamp: String) -> Resul
 
 /// Whatever the log panel is showing, as a plain `.log` file next to the
 /// snapshots. Same deal as `export_snapshot`: Downloads, path handed back.
-#[tauri::command]
-pub fn export_logs(lines: Vec<String>, source: String, stamp: String) -> Result<String, String> {
-    let path = downloads_dir().join(format!(
+#[tauri::command(async)]
+pub fn export_logs<R: Runtime>(
+    app: AppHandle<R>,
+    lines: Vec<String>,
+    source: String,
+    stamp: String,
+) -> Result<String, String> {
+    let path = downloads_dir(&app).join(format!(
         "portbeacon-{}-{}.log",
         safe_name(&source),
         safe_name(&stamp)
@@ -130,6 +154,12 @@ mod tests {
     fn a_device_id_cannot_escape_the_downloads_folder() {
         assert_eq!(safe_name("sim:UDID-1"), "sim-UDID-1");
         assert_eq!(safe_name("../../etc/passwd"), "------etc-passwd");
+    }
+
+    #[test]
+    fn csv_text_cannot_become_a_formula() {
+        let rows = vec![json!({ "name": "=HYPERLINK(1)", "delta": -1 })];
+        assert_eq!(to_csv(&rows), "delta,name\n-1,'=HYPERLINK(1)\n");
     }
 
     #[test]

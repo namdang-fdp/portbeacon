@@ -52,8 +52,13 @@ func Probe(ctx context.Context, previousCPU *cpu.TimesStat, previousDisk *Usage,
 	return sample, previousCPU
 }
 
+// Guest time is left out: the kernel already counts it in User and Nice.
+func total(t cpu.TimesStat) float64 {
+	return t.User + t.System + t.Idle + t.Nice + t.Iowait + t.Irq + t.Softirq + t.Steal
+}
+
 func utilization(before, after cpu.TimesStat) (float64, bool) {
-	elapsed := after.Total() - before.Total()
+	elapsed := total(after) - total(before)
 	idle := (after.Idle + after.Iowait) - (before.Idle + before.Iowait)
 	if elapsed <= 0 || idle < 0 || idle > elapsed {
 		return 0, false

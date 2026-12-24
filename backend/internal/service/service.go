@@ -113,6 +113,7 @@ func (s *Service) record(rows []ports.Listener, err error, at time.Time) {
 
 type identity struct {
 	pid       int32
+	name      string
 	startedAt int64
 }
 
@@ -123,6 +124,7 @@ func endpoints(rows []ports.Listener) map[string][]identity {
 		item := identity{pid: row.PID}
 		if row.Owner != nil {
 			item.startedAt = row.Owner.StartedAt
+			item.name = row.Owner.Name
 		}
 		result[key] = append(result[key], item)
 	}
@@ -138,6 +140,15 @@ func pids(values []identity) []int32 {
 		list = append(list, item.pid)
 	}
 	return list
+}
+
+func names(values []identity) []string {
+	list := make([]string, 0, len(values))
+	for _, item := range values {
+		list = append(list, item.name)
+	}
+	slices.Sort(list)
+	return slices.Compact(list)
 }
 
 func differences(before, after []ports.Listener, at time.Time) []Event {
@@ -166,6 +177,10 @@ func differences(before, after []ports.Listener, at time.Time) []Event {
 			kind = "closed"
 		case slices.Contains(pids(previous), 0) || slices.Contains(pids(current), 0):
 			continue
+		case slices.Equal(names(previous), names(current)):
+			// The same program back on its own port is a restart, not a conflict.
+			events = append(events, Event{at, "closed", endpoint, pids(previous), []int32{}})
+			kind, previous = "opened", nil
 		}
 		events = append(events, Event{at, kind, endpoint, pids(previous), pids(current)})
 	}

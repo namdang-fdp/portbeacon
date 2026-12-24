@@ -18,6 +18,8 @@ export type SystemStats = {
 
 export type PortEntry = {
   pid: number;
+  /** With the PID, which process this is: the OS reuses PIDs. */
+  started_at: number;
   port: number;
   name: string;
   detail: string;
@@ -41,6 +43,7 @@ export type PortEntry = {
 /** One process, with every port it holds. */
 export type Proc = {
   pid: number;
+  startedAt: number;
   name: string;
   detail: string;
   memory: number;
@@ -68,11 +71,13 @@ export type KillGroup = {
   warning: Key | null;
 };
 
+export type KillTarget = { pid: number; started_at: number };
+
 export type KillReport = {
   killed: number[];
   /** Descendants killed alongside the targets — dev servers supervise. */
   children: number[];
-  denied: number[];
+  denied: KillTarget[];
   missing: number[];
   elevation: string;
 };
@@ -86,7 +91,7 @@ export type Simulator = {
 };
 
 /** One process behind an AI tool. */
-export type AiProc = { pid: number; name: string; memory: number };
+export type AiProc = { pid: number; started_at: number; name: string; memory: number };
 
 /**
  * An AI tool as one row, not one row per process: Codex alone is a dozen

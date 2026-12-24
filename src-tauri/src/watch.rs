@@ -50,6 +50,8 @@ struct Inner {
     stats: SystemStats,
     system_history: VecDeque<SystemSample>,
     port_scan_available: bool,
+    /// Set by the first good scan, whose listeners are not news.
+    seeded: bool,
 }
 
 impl Inner {
@@ -190,7 +192,7 @@ fn tick<R: Runtime>(app: &AppHandle<R>) {
         inner.port_scan_available = port_scan_available;
         if let Ok(scanned) = scanned {
             let prev = std::mem::take(&mut inner.ports);
-            let first_run = prev.is_empty() && inner.history.is_empty();
+            let first_run = !std::mem::replace(&mut inner.seeded, true);
             let events = diff(&prev, &scanned, &mut inner.recently_closed, at);
             // Seed the first scan without reporting every existing listener.
             if !first_run {
@@ -439,6 +441,7 @@ mod tests {
     fn entry(pid: u32, port: u16, name: &str) -> PortEntry {
         PortEntry {
             pid,
+            started_at: 0,
             port,
             name: name.into(),
             detail: String::new(),

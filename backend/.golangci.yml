@@ -1,0 +1,37 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - misspell
+    - staticcheck
+    - unused
+  settings:
+    errcheck:
+      exclude-functions:
+        - (*os.Process).Release
+    staticcheck:
+      checks:
+        - all
+        # These errors are shown to the user as is and start with a product
+        # name ("Docker: ...").
+        - -ST1005
+        # golangci-lint's own default exclusions, which setting checks replaces.
+        - -ST1000
+        - -ST1003
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+  exclusions:
+    # Unchecked Close/Flush/Fprint* and friends: the usual idiom, not bugs.
+    presets:
+      - std-error-handling
+
+issues:
+  # The defaults hide repeats of the same finding.
+  max-issues-per-linter: 0
+  max-same-issues: 0

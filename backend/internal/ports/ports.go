@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,7 +93,7 @@ func readOwner(ctx context.Context, pid int32) *Owner {
 		return nil
 	}
 	owner := &Owner{PID: pid, Family: pid}
-	owner.Name, _ = proc.NameWithContext(ctx)
+	owner.Name = Name(ctx, proc)
 	owner.StartedAt, _ = proc.CreateTimeWithContext(ctx)
 	owner.Parent, _ = proc.PpidWithContext(ctx)
 	owner.Directory, _ = proc.CwdWithContext(ctx)
@@ -100,6 +101,18 @@ func readOwner(ctx context.Context, pid int32) *Owner {
 		owner.Memory = memory.RSS
 	}
 	return owner
+}
+
+// Name is the process name, except that Node calls its main thread "MainThread"
+// and Linux reports that for the whole process. The executable says "node".
+func Name(ctx context.Context, proc *process.Process) string {
+	name, _ := proc.NameWithContext(ctx)
+	if strings.HasSuffix(name, "MainThread") {
+		if exe, err := proc.ExeWithContext(ctx); err == nil && exe != "" {
+			return filepath.Base(exe)
+		}
+	}
+	return name
 }
 
 type Detail struct {

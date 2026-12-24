@@ -2,17 +2,17 @@
 
 ## Chạy bản để review
 
-Bản ứng viên nằm trên nhánh `rewrite/go-tauri`. Go sở hữu logic nghiệp vụ mới và giao diện React dùng JavaScript. Profile `go-preview` biên dịch shell Tauri riêng cho ứng viên. Profile mặc định tiếp tục chạy bản ở commit `547b30f` để đối chiếu.
+Go sở hữu logic nghiệp vụ mới và giao diện React dùng JavaScript. Từ bản 1.0.0, bản Go là bản mặc định và được phát hành. Bản Rust/React cũ nằm sau Cargo feature `legacy` (`npm run legacy:dev`) để đối chiếu.
 
 ```sh
 npm ci
-npm run go:dev
+npm run tauri dev
 ```
 
 Đóng gói Linux để review, dùng Tauri system dependencies, Node.js, Go và Rust như khi phát triển.
 
 ```sh
-npm run go:build -- --debug --bundles deb --ci
+npm run tauri build -- --debug --bundles deb --ci
 ```
 
 ## Phạm vi và xác minh
@@ -26,9 +26,9 @@ npm run go:build -- --debug --bundles deb --ci
 | Công cụ cục bộ | Nhận diện một số tên AI process, liệt kê Ollama và JVM, chọn unload Ollama cục bộ hoặc mở chi tiết process | Chạy test parser và xác thực model. Ollama và các tổ hợp runtime thật còn chờ review. |
 | Xuất và desktop | Xuất snapshot CSV/JSON, tray Show/Hide/Quit, thiết lập theme và start at login, nhập saved filters/grouping từ khóa WebView cũ nếu cùng origin | Xác nhận Go xuất file thật và gói Linux chứa sidecar cùng MIT nguyên bản. Tray khởi tạo trong app Linux. Chưa kiểm chứng nâng cấp hoặc start at login qua phiên OS. |
 
-Các lệnh đã chạy gồm `go -C backend test -race ./...`, `go -C backend vet ./...`, `npm run check`, `npm run build`, `cargo test --locked --manifest-path src-tauri/Cargo.toml` và Clippy cho profile preview. Rust baseline có 42 test pass. Sidecar đã cross-compile cho Windows x64, macOS arm64 và macOS x64. Ma trận CI có job build preview, còn chạy native và nghiệm thu bộ cài ngoài Linux là các mốc đang mở.
+Các lệnh đã chạy gồm `go -C backend test -race ./...`, `go -C backend vet ./...`, `npm run check`, `npm run build`, `cargo test --locked --manifest-path src-tauri/Cargo.toml` và Clippy cho cả hai bản. Rust baseline có 42 test pass. Sidecar đã cross-compile cho Windows x64, macOS arm64 và macOS x64. Ma trận CI có job build preview, còn chạy native và nghiệm thu bộ cài ngoài Linux là các mốc đang mở.
 
-## Khoảng trống trước khi thay bản mặc định
+## Khoảng trống so với bản cũ
 
 - Luồng xin quyền nâng cao theo OS, phân loại đầy đủ của Fast Kill và các ca PID thay đổi giữa lúc xác nhận và thao tác.
 - GPU, metadata process chi tiết theo công cụ, cùng phạm vi phân loại AI đầy đủ của baseline.

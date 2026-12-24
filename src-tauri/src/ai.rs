@@ -10,7 +10,7 @@
 //! "Ollama" is worse than one called nothing, the same way a made-up gauge is
 //! worse than a missing one.
 //!
-//! ponytail: substring matching over argv, not a process-map or open-handle
+//! ponytail: names read off argv, not a process-map or open-handle
 //! scan. `vmmap` / `/proc/pid/maps` / `Get-Process -Modules` would also catch
 //! an unnamed `python` that loaded CUDA or Metal, but that is one subprocess
 //! or one privileged read *per pid*, per tick — the very cost the device split
@@ -25,8 +25,8 @@ use std::collections::HashMap;
 pub const AGENT: &str = "agent";
 pub const MODEL: &str = "model";
 
-/// Matched against argv plus the executable name, lowercased.
-const AI_ARGV: &[(&str, &str, &str)] = &[
+/// Matched against the names in `identity`, lowercased.
+const AI_NAMES: &[(&str, &str, &str)] = &[
     // Local inference servers.
     ("ollama", "Ollama", MODEL),
     ("llama-server", "llama.cpp", MODEL),
@@ -87,24 +87,112 @@ const SYSTEM_PREFIXES: &[&str] = &[
     "c:\\windows\\",
 ];
 
+/// `needle` as a whole word: "claude" is in "claude-desktop", not "claudette".
+fn has_word(text: &str, needle: &str) -> bool {
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    text.match_indices(needle).any(|(at, _)| {
+        edge(text[..at].chars().next_back()) && edge(text[at + needle.len()..].chars().next())
+    })
+}
+
+/// What a process *is*, as opposed to what it was told to work on.
+#[derive(Default)]
+struct Identity {
+    /// Executable, app bundle and package names. A tool's name anywhere in one
+    /// counts.
+    names: Vec<String>,
+    /// The script an interpreter runs, without its extension. Only an exact
+    /// name counts: `claude-notes.js` is somebody's own file.
+    script: String,
+    /// Where a bare `python main.py` lives, which is all that names a web UI.
+    python_dirs: Vec<String>,
+}
+
+/// Only the program is read, never its arguments. A project directory or a file
+/// called after a tool is not that tool, and stopping a tool kills every
+/// process matched here.
+fn identity(argv: &[String], name: &str, cwd: Option<&str>) -> Identity {
+    let parts = |path: &str| -> Vec<String> {
+        path.to_lowercase()
+            .split(['/', '\\'])
+            .map(str::to_string)
+            .collect()
+    };
+    let mut id = Identity {
+        names: vec![name.to_lowercase()],
+        ..Default::default()
+    };
+    let Some(program) = argv.first().map(|p| parts(p)) else {
+        return id;
+    };
+    let exe = program.last().cloned().unwrap_or_default();
+    // A server may rewrite its title: "postgres: me claude_db idle".
+    let exe = exe.split(": ").next().unwrap_or_default().to_string();
+    id.names
+        .extend(program.into_iter().filter(|p| p.ends_with(".app")));
+    let python = exe.starts_with("python");
+    let interpreter = python
+        || matches!(
+            exe.trim_end_matches(".exe"),
+            "node" | "nodejs" | "bun" | "deno"
+        );
+    id.names.push(exe);
+    if !interpreter {
+        return id;
+    }
+
+    let mut args = argv[1..].iter();
+    while let Some(arg) = args.next() {
+        if arg == "-m" {
+            id.names.extend(args.next().map(|m| m.to_lowercase()));
+            break;
+        }
+        if arg.starts_with('-') {
+            continue;
+        }
+        let mut path = parts(arg);
+        let file = path.pop().unwrap_or_default();
+        id.script = file.split('.').next().unwrap_or_default().to_string();
+        if python {
+            id.python_dirs.extend(path.last().cloned());
+        }
+        // An installed package is named by its directory.
+        if let Some(root) = path
+            .iter()
+            .rposition(|p| matches!(p.as_str(), "node_modules" | "site-packages" | "extensions"))
+        {
+            id.names.extend(path.drain(root + 1..));
+        }
+        break;
+    }
+    if python {
+        id.python_dirs.extend(cwd.and_then(|dir| parts(dir).pop()));
+    }
+    id
+}
+
 /// `(name, agent-or-model)`, or `None` when nothing here says "AI".
 /// Pass `port` 0 for a process that holds none.
 fn classify(
-    argv: &str,
+    argv: &[String],
     name: &str,
     cwd: Option<&str>,
     port: u16,
 ) -> Option<(&'static str, &'static str)> {
-    let hay = format!("{argv} {name}").to_ascii_lowercase();
-    if SYSTEM_PREFIXES.iter().any(|p| hay.starts_with(p)) {
+    let program = argv.first().map(|p| p.to_lowercase()).unwrap_or_default();
+    if SYSTEM_PREFIXES.iter().any(|p| program.starts_with(p)) {
         return None;
     }
-    if let Some((_, label, kind)) = AI_ARGV.iter().find(|(needle, _, _)| hay.contains(needle)) {
+    let id = identity(argv, name, cwd);
+    if let Some((_, label, kind)) = AI_NAMES.iter().find(|(needle, _, _)| {
+        id.script == *needle || id.names.iter().any(|name| has_word(name, needle))
+    }) {
         return Some((label, kind));
     }
-
-    let dir = cwd.unwrap_or_default().to_ascii_lowercase();
-    if let Some((_, label, kind)) = AI_DIRS.iter().find(|(needle, _, _)| dir.contains(needle)) {
+    if let Some((_, label, kind)) = AI_DIRS
+        .iter()
+        .find(|(needle, _, _)| id.python_dirs.iter().any(|dir| has_word(dir, needle)))
+    {
         return Some((label, kind));
     }
 
@@ -115,13 +203,14 @@ fn classify(
 }
 
 /// The label for a listening process, for the badge in the port table.
-pub fn label_for(argv: &str, name: &str, cwd: Option<&str>, port: u16) -> Option<String> {
+pub fn label_for(argv: &[String], name: &str, cwd: Option<&str>, port: u16) -> Option<String> {
     classify(argv, name, cwd, port).map(|(label, _)| label.to_string())
 }
 
 #[derive(Serialize, Clone, Debug)]
 pub struct AiProc {
     pub pid: u32,
+    pub started_at: u64,
     pub name: String,
     pub memory: u64,
 }
@@ -149,7 +238,7 @@ pub struct AiTool {
 /// over a process list that was refreshed a moment ago, and it is the only
 /// instance with two samples behind it, so `cpu` is a real percentage instead
 /// of the zero a fresh `System` always reports.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_ai_tools(watch: tauri::State<crate::watch::Watch>) -> Vec<AiTool> {
     let listening = watch.ports();
     let own = std::process::id();
@@ -161,13 +250,8 @@ pub fn list_ai_tools(watch: tauri::State<crate::watch::Watch>) -> Vec<AiTool> {
             if pid == own {
                 continue;
             }
-            let argv = proc
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let name = proc.name().to_string_lossy().into_owned();
+            let argv = crate::ports::argv(proc);
+            let name = crate::ports::process_name(proc);
             let cwd = proc.cwd().map(|c| c.to_string_lossy().into_owned());
 
             let Some((label, kind)) = classify(&argv, &name, cwd.as_deref(), 0) else {
@@ -186,6 +270,7 @@ pub fn list_ai_tools(watch: tauri::State<crate::watch::Watch>) -> Vec<AiTool> {
             row.cpu += proc.cpu_usage();
             row.procs.push(AiProc {
                 pid,
+                started_at: proc.start_time(),
                 name,
                 memory: proc.memory(),
             });
@@ -216,6 +301,63 @@ pub fn list_ai_tools(watch: tauri::State<crate::watch::Watch>) -> Vec<AiTool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Split on spaces, so a path in these tests must not contain one.
+    fn classify(
+        argv: &str,
+        name: &str,
+        cwd: Option<&str>,
+        port: u16,
+    ) -> Option<(&'static str, &'static str)> {
+        let argv: Vec<String> = argv.split_whitespace().map(str::to_string).collect();
+        super::classify(&argv, name, cwd, port)
+    }
+
+    /// Stopping a tool kills everything that carries its label, so a mention of
+    /// the name in an argument or a project path must never be enough.
+    #[test]
+    fn a_mention_is_not_an_identity() {
+        for (argv, name) in [
+            ("postgres -D /home/me/dev/claude-app/pgdata", "postgres"),
+            ("vim /home/me/notes/codex-review.md", "vim"),
+            ("node /home/me/dev/copilot-clone/server.js", "node"),
+            ("node /home/me/dev/claude-notes.js", "node"),
+            ("/home/me/claude-app/.venv/bin/python main.py", "python"),
+        ] {
+            assert_eq!(classify(argv, name, Some("/home/me/claude-app"), 0), None);
+        }
+        let title = ["postgres: me claude db idle".to_string()];
+        assert_eq!(super::classify(&title, "postgres", None, 0), None);
+        assert_eq!(
+            classify("vim main.py", "vim", Some("/home/me/ComfyUI"), 0),
+            None
+        );
+    }
+
+    #[test]
+    fn a_tool_run_by_an_interpreter_is_still_the_tool() {
+        for (argv, name, label) in [
+            (
+                "node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js",
+                "node",
+                "Claude",
+            ),
+            (
+                "node /x/node_modules/@modelcontextprotocol/server-fs/dist/index.js",
+                "node",
+                "MCP server",
+            ),
+            ("/usr/bin/python3 /usr/bin/aider", "aider", "Aider"),
+            (
+                "/opt/claude-desktop/claude-desktop",
+                "claude-desktop",
+                "Claude",
+            ),
+            ("python /srv/ComfyUI/main.py", "python3", "ComfyUI"),
+        ] {
+            assert_eq!(classify(argv, name, None, 0).map(|m| m.0), Some(label));
+        }
+    }
 
     #[test]
     fn names_the_ai_tool_behind_a_process() {

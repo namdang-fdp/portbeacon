@@ -35,7 +35,7 @@ fn pretty_runtime(key: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_simulators() -> Result<Vec<Simulator>, String> {
     // No xcrun (Linux/Windows, or no Xcode) -> just show nothing.
     let Ok(stdout) = simctl(&["list", "devices", "--json"]) else {
@@ -73,7 +73,7 @@ pub fn list_simulators() -> Result<Vec<Simulator>, String> {
     Ok(sims)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn boot_simulator(udid: String) -> Result<(), String> {
     simctl(&["boot", &udid])?;
     // Bring Simulator.app to the front so the booted device is actually visible.
@@ -81,7 +81,7 @@ pub fn boot_simulator(udid: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn shutdown_simulator(udid: String) -> Result<(), String> {
     simctl(&["shutdown", &udid]).map(|_| ())
 }
@@ -90,14 +90,14 @@ pub fn shutdown_simulator(udid: String) -> Result<(), String> {
 ///
 /// `simctl shutdown` returns once the device is down, so unlike the Android
 /// emulator this needs no wait loop.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restart_simulator(udid: String) -> Result<(), String> {
     let _ = simctl(&["shutdown", &udid]); // no-op if already off
     boot_simulator(udid)
 }
 
 /// Factory reset: wipes apps, data and caches. Device must be shut down first.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn erase_simulator(udid: String) -> Result<(), String> {
     let _ = simctl(&["shutdown", &udid]); // no-op if already off
     simctl(&["erase", &udid]).map(|_| ())

@@ -30,6 +30,7 @@ import type {
   Family,
   KillGroup,
   KillReport,
+  KillTarget,
   Panels,
   PortEntry,
   Proc,
@@ -42,6 +43,42 @@ import type {
 } from "./types";
 
 const Dashboard = lazy(() => import("./components/Dashboard"));
+
+const killTarget = (p: Proc): KillTarget => ({ pid: p.pid, started_at: p.startedAt });
+
+/** One row per process, carrying all of its ports. */
+function groupByProcess(rows: PortEntry[]) {
+  const procs = new Map<number, Proc & { family: number }>();
+  for (const p of rows) {
+    const existing = procs.get(p.pid);
+    if (existing) {
+      existing.ports.push(p.port);
+      if (p.lan) existing.lanPorts.push(p.port);
+    } else
+      procs.set(p.pid, {
+        pid: p.pid,
+        startedAt: p.started_at,
+        name: p.name,
+        detail: p.detail,
+        memory: p.memory,
+        // Every row for one pid carries the same process-wide figures, so
+        // these are read once rather than summed over its ports.
+        cpu: p.cpu,
+        disk: p.disk,
+        gpu: p.gpu,
+        gpuMemory: p.gpu_memory,
+        ports: [p.port],
+        lanPorts: p.lan ? [p.port] : [],
+        family: p.family,
+        ai: p.ai,
+      });
+  }
+  for (const proc of procs.values()) {
+    proc.ports.sort((a, b) => a - b);
+    proc.lanPorts.sort((a, b) => a - b);
+  }
+  return procs;
+}
 
 export default function App() {
   const { t, locale } = useI18n();
@@ -370,34 +407,7 @@ export default function App() {
         )
       : ports;
 
-    const procs = new Map<number, Proc & { family: number }>();
-    for (const p of rows) {
-      const existing = procs.get(p.pid);
-      if (existing) {
-        existing.ports.push(p.port);
-        if (p.lan) existing.lanPorts.push(p.port);
-      } else
-        procs.set(p.pid, {
-          pid: p.pid,
-          name: p.name,
-          detail: p.detail,
-          memory: p.memory,
-          // Every row for one pid carries the same process-wide figures, so
-          // these are read once rather than summed over its ports.
-          cpu: p.cpu,
-          disk: p.disk,
-          gpu: p.gpu,
-          gpuMemory: p.gpu_memory,
-          ports: [p.port],
-          lanPorts: p.lan ? [p.port] : [],
-          family: p.family,
-          ai: p.ai,
-        });
-    }
-    for (const proc of procs.values()) {
-      proc.ports.sort((a, b) => a - b);
-      proc.lanPorts.sort((a, b) => a - b);
-    }
+    const procs = groupByProcess(rows);
 
     // Collect members first, then pick the root — deciding the root while
     // iterating drops whichever member arrives before it.
@@ -586,7 +596,7 @@ export default function App() {
     setBusy(id);
     try {
       const report = await invoke<KillReport>("kill_processes", {
-        pids: procs.map((p) => p.pid),
+        targets: procs.map(killTarget),
       });
 
       if (report.children.length > 0)
@@ -606,7 +616,7 @@ export default function App() {
             n: report.denied.length,
             total: procs.length,
           }),
-          lines: report.denied.map((pid) => {
+          lines: report.denied.map(({ pid }) => {
             const proc = procs.find((p) => p.pid === pid);
             return {
               primary: `${proc?.name ?? t("kill.deniedProcess")} · pid ${pid}`,
@@ -617,7 +627,7 @@ export default function App() {
           confirmLabel: t("kill.retryElevated"),
         });
         if (elevate)
-          await invoke("kill_processes_elevated", { pids: report.denied });
+          await invoke("kill_processes_elevated", { targets: report.denied });
       }
       setSelected(new Set());
       await refresh();
@@ -640,6 +650,25 @@ export default function App() {
     );
   };
 
+  // The tray menu names the PIDs; the question is asked here, so a kill from
+  // the menu bar carries the same warnings as one from the table.
+  const trayKill = useRef((_: number[]) => {});
+  trayKill.current = (pids) => {
+    const procs = [...groupByProcess(ports).values()].filter((p) => pids.includes(p.pid));
+    killMany(
+      "tray",
+      procs.length === 1
+        ? t("kill.titleSelectedOne")
+        : t("kill.titleSelected", { n: procs.length }),
+      procs,
+      procs.map((p) => warningFor(p.name, p.ai)).find(Boolean) ?? null,
+    );
+  };
+  useEffect(() => {
+    const un = listen<number[]>("tray-kill", (e) => trayKill.current(e.payload));
+    return () => void un.then((f) => f());
+  }, []);
+
   /**
    * The AI panel's rows, in the shape every other panel already uses: a thing
    * that is running, one line of identity, one action. One row per tool rather
@@ -652,6 +681,7 @@ export default function App() {
     // confirmation prints around rather than filling in with a bare colon.
     const procs: Proc[] = tool.procs.map((p) => ({
       pid: p.pid,
+      startedAt: p.started_at,
       name: p.name,
       detail: "",
       memory: p.memory,
@@ -689,7 +719,9 @@ export default function App() {
           id,
           t("ai.stopTitle", { name: tool.name }),
           procs,
-          tool.kind === "agent" ? "risk.agent" : null,
+          tool.kind === "agent"
+            ? "risk.agent"
+            : (procs.map((p) => warningFor(p.name)).find(Boolean) ?? null),
         ),
       restart: null,
       reset: null,

@@ -47,7 +47,7 @@ pub struct ProcessDetail {
 
 fn name_of(sys: &System, pid: u32) -> String {
     sys.process(Pid::from_u32(pid))
-        .map(|p| p.name().to_string_lossy().into_owned())
+        .map(crate::ports::process_name)
         .unwrap_or_else(|| "unknown".into())
 }
 
@@ -116,7 +116,7 @@ fn model_files(files: &[String]) -> Vec<String> {
     out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn process_detail(pid: u32) -> Result<ProcessDetail, String> {
     // Processes only. `new_all` would also collect host CPU, memory and every
     // mounted volume — none of which this panel shows.
@@ -157,7 +157,7 @@ pub fn process_detail(pid: u32) -> Result<ProcessDetail, String> {
         .filter(|p| p.parent().map(|x| x.as_u32()) == Some(pid))
         .map(|p| Relative {
             pid: p.pid().as_u32(),
-            name: p.name().to_string_lossy().into_owned(),
+            name: crate::ports::process_name(p),
         })
         .collect();
 
@@ -170,13 +170,8 @@ pub fn process_detail(pid: u32) -> Result<ProcessDetail, String> {
 
     Ok(ProcessDetail {
         pid,
-        name: proc.name().to_string_lossy().into_owned(),
-        command: proc
-            .cmd()
-            .iter()
-            .map(|a| a.to_string_lossy())
-            .collect::<Vec<_>>()
-            .join(" "),
+        name: crate::ports::process_name(proc),
+        command: crate::ports::argv(proc).join(" "),
         cwd: proc
             .cwd()
             .map(|p| p.to_string_lossy().into_owned())

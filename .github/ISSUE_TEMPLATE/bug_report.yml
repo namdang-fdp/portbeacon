@@ -2,6 +2,19 @@ name: Bug report
 description: Something behaves differently than it should.
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a security problem, do not file an issue: see SECURITY.md.
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build
+      options:
+        - PortBeacon
+        - Legacy app (built from source)
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
@@ -23,7 +36,7 @@ body:
     id: version
     attributes:
       label: PortBeacon version
-      placeholder: 0.1.0, or a commit hash
+      placeholder: 1.0.0, or a commit hash
     validations:
       required: true
   - type: dropdown
