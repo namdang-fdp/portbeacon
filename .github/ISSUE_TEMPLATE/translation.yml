@@ -1,6 +1,6 @@
 name: Translation
-description: A wrong string, or a language PortBeacon should speak.
-labels: [i18n]
+description: A language PortBeacon should speak.
+labels: [enhancement]
 body:
   - type: input
     id: language
@@ -12,9 +12,7 @@ body:
   - type: textarea
     id: detail
     attributes:
-      label: What is wrong or missing
-      description: |
-        For a fix, name the key from `src/i18n.tsx` or `src-tauri/src/i18n.rs`
-        and what it should say.
+      label: What would it help with
+      description: PortBeacon is in English today. Say whether you could help translate it.
     validations:
       required: true

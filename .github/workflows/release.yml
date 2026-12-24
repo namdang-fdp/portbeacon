@@ -1,16 +1,60 @@
 name: Release
 
+# `git push origin vX.Y.Z` drafts a GitHub Release: CHANGELOG.md's section as
+# the notes, and every platform's installers with build provenance attestations.
+# Publishing the draft is a deliberate manual step.
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  bundle:
-    name: ${{ matrix.label }}
-    runs-on: ${{ matrix.os }}
+  draft:
+    name: Draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Tag matches every version; notes from CHANGELOG.md
+        run: |
+          npm run check
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+      # One draft, made before the matrix starts, so four builds cannot race to
+      # create four. A rerun reuses it.
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id")
+          if [ -z "$id" ]; then
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$GITHUB_REF_NAME" -f name="PortBeacon $GITHUB_REF_NAME" \
+              -F body=@"$RUNNER_TEMP/notes.md" -F draft=true --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  bundle:
+    name: ${{ matrix.label }}
+    needs: draft
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +84,12 @@ jobs:
           node-version: 24
           cache: npm
 
+      # tauri.conf.json builds the Go core before the bundle.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: backend/go.sum
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -58,15 +108,21 @@ jobs:
 
       - run: npm ci
 
-      # Opens (or reuses) one draft release and uploads every platform's
-      # bundles into it. Publishing is a deliberate manual step.
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: PortBeacon ${{ github.ref_name }}
-          releaseBody: "See CHANGELOG.md for what changed."
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.draft.outputs.id }}
+          uploadUpdaterJson: false
           args: ${{ matrix.args }}
+
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            src-tauri/target/**/release/bundle/dmg/*.dmg
+            src-tauri/target/**/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/**/release/bundle/deb/*.deb
+            src-tauri/target/**/release/bundle/rpm/*.rpm
+            src-tauri/target/**/release/bundle/appimage/*.AppImage
+            src-tauri/target/**/release/bundle/msi/*.msi
+            src-tauri/target/**/release/bundle/nsis/*-setup.exe

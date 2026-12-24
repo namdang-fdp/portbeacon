@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -13,6 +16,7 @@ jobs:
   frontend:
     name: Typecheck & build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -27,6 +31,7 @@ jobs:
   rust:
     name: Rust ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -46,33 +51,62 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
             librsvg2-dev patchelf libssl-dev
-      # Tauri's build script expects the frontend bundle to exist.
+      # Tauri's build script expects the Go core and the frontend bundle to exist.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: backend/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run sidecar
       - run: npm run build
       - run: cargo fmt --check
         working-directory: src-tauri
-      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
-      - run: cargo test
+      # The legacy app compiles a different half of lib.rs, and has the tests.
+      - run: cargo clippy --locked --all-targets --features legacy -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test --locked --features legacy
         working-directory: src-tauri
 
-  go-preview:
-    name: Go preview ${{ matrix.os }}
+  go:
+    name: Go lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: backend
+      - run: go test -race ./...
+
+  bundle:
+    name: Bundle ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
-            bundle: deb
-          - os: macos-latest
-            bundle: app
-          - os: windows-latest
-            bundle: nsis
+          - { os: ubuntu-22.04, label: Linux, args: --bundles deb }
+          - { os: macos-latest, label: macOS (Apple silicon), args: --bundles app }
+          # Cross-compiled, core included, as in release.yml.
+          - { os: macos-latest, label: macOS (Intel), target: x86_64-apple-darwin, args: --target x86_64-apple-darwin --bundles app }
+          - { os: windows-latest, label: Windows, args: --bundles nsis }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -84,6 +118,8 @@ jobs:
           node-version: 24
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -91,4 +127,4 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
       - run: go -C backend test ./...
       - run: npm ci
-      - run: npm run go:build -- --debug --bundles ${{ matrix.bundle }} --ci
+      - run: npm run tauri build -- --debug ${{ matrix.args }} --ci
