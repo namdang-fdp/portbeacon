@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
   it started, such as MCP servers, and lists those programs. Memory moved to swap is
   included and shown. macOS and Windows report less, so the figure there is marked
   as an estimate.
+- On Linux, `portbeacon-core gate on` queues heavy commands that Claude Code and Codex
+  start. A build, a test or a container waits by itself while the machine has no room
+  for it, and `gate off` puts everything back.
 
 ### Changed
 

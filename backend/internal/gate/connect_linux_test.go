@@ -167,3 +167,25 @@ func TestSetReadsLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestOffAlsoFindsWhatAnotherShellConnected(t *testing.T) {
+	s := testSetup(t, "/usr/bin/zsh")
+	folder := t.TempDir()
+	write(t, filepath.Join(folder, ".zshenv"), "export A=1\n", 0o600)
+	terminal := s
+	terminal.environ = func(name string) string {
+		if name == "ZDOTDIR" {
+			return folder
+		}
+		return s.environ(name)
+	}
+	if err := terminal.turnOn(os.Getenv("PATH")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.turnOff(); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, filepath.Join(folder, ".zshenv")); got != "export A=1\n" {
+		t.Errorf("%q", got)
+	}
+}

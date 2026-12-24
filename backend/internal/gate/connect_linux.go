@@ -16,16 +16,6 @@ import (
 	"time"
 )
 
-// Connection is one file that makes an agent use the stand-ins.
-type Connection struct {
-	Agent     string `json:"agent"`
-	Path      string `json:"path"`
-	Adds      string `json:"adds"` // exactly what is written into it
-	Connected bool   `json:"connected"`
-	Problem   string `json:"problem,omitempty"`
-	shell     bool
-}
-
 type setup struct {
 	home    string // PortBeacon's folder for the stand-ins, limits and measurements
 	user    string
@@ -112,6 +102,7 @@ func (s setup) connections() []Connection {
 // before is the copy of a file from before PortBeacon changed it.
 type before struct {
 	Path    string `json:"path"`
+	Shell   bool   `json:"shell"`
 	Existed bool   `json:"existed"`
 	Content []byte `json:"content"`
 	After   []byte `json:"after"`
@@ -129,7 +120,7 @@ func (s setup) connect(c Connection) error {
 	if err != nil {
 		return err
 	}
-	kept := before{Path: path, Existed: src != nil, Content: src}
+	kept := before{Path: path, Shell: c.shell, Existed: src != nil, Content: src}
 	if c.shell {
 		kept.After = addLine(src, c.Adds)
 	} else if kept.After, err = addHook(src, hookCommand(c.Adds)); err != nil {
@@ -139,10 +130,19 @@ func (s setup) connect(c Connection) error {
 	if err != nil {
 		return err
 	}
-	if err := replaceFile(s.copyOf(c.Path), raw, 0o600); err != nil {
+	if err := replaceFile(s.copyOf(path), raw, 0o600); err != nil {
 		return err
 	}
 	return replaceFile(path, kept.After, mode)
+}
+
+func readBefore(path string) (before, error) {
+	var kept before
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return kept, err
+	}
+	return kept, json.Unmarshal(raw, &kept)
 }
 
 func hookCommand(entry string) string {
@@ -158,7 +158,6 @@ func hookCommand(entry string) string {
 // disconnect puts the file back as it was. If someone changed it meanwhile, only
 // PortBeacon's entry goes.
 func (s setup) disconnect(c Connection) error {
-	defer func() { _ = os.Remove(s.copyOf(c.Path)) }()
 	if !c.Connected {
 		return nil
 	}
@@ -166,8 +165,7 @@ func (s setup) disconnect(c Connection) error {
 	if err != nil {
 		return err
 	}
-	var kept before
-	if raw, err := os.ReadFile(s.copyOf(c.Path)); err == nil && json.Unmarshal(raw, &kept) == nil && kept.Path == path && bytes.Equal(kept.After, src) {
+	if kept, err := readBefore(s.copyOf(path)); err == nil && bytes.Equal(kept.After, src) {
 		if !kept.Existed {
 			return os.Remove(path)
 		}
@@ -226,10 +224,24 @@ func (s setup) turnOn(path string) error {
 func (s setup) turnOff() error {
 	// The folder goes first: commands that wait see it and start.
 	problems := []error{os.RemoveAll(s.bin())}
-	for _, c := range s.connections() {
+	connected := s.connections()
+	// A shell that sets ZDOTDIR or CLAUDE_CONFIG_DIR has other files than an app
+	// started from the desktop.
+	copies, _ := filepath.Glob(filepath.Join(s.home, "before", "*.json"))
+	for _, path := range copies {
+		if kept, err := readBefore(path); err == nil {
+			_, err := os.Stat(kept.Path)
+			connected = append(connected, Connection{Path: kept.Path, shell: kept.Shell, Connected: err == nil})
+		}
+	}
+	for _, c := range connected {
+		// The same file can be in the list twice. By then nothing of ours is in it.
+		if raw, err := os.ReadFile(c.Path); err != nil || !bytes.Contains(raw, []byte(marker)) && !bytes.Contains(raw, []byte(shellMark)) {
+			continue
+		}
 		problems = append(problems, s.disconnect(c))
 	}
-	return errors.Join(append(problems, os.RemoveAll(s.core()))...)
+	return errors.Join(append(problems, os.RemoveAll(filepath.Join(s.home, "before")), os.RemoveAll(s.core()))...)
 }
 
 // install keeps a copy of this program: an AppImage is gone once the app closes.
@@ -306,19 +318,6 @@ func Prepare() {
 
 // Supported tells the window whether to show any of this.
 const Supported = true
-
-// State is all the window and `gate status` show.
-type State struct {
-	On          bool         `json:"on"`
-	Connections []Connection `json:"connections"`
-	Limits      Limits       `json:"limits"`
-	Suggested   Limits       `json:"suggested"`
-	Changes     Changes      `json:"changes"`
-	Machine     Machine      `json:"machine"`
-	Jobs        []Job        `json:"jobs"`
-	Available   uint64       `json:"available"`
-	DiskWait    float64      `json:"diskWait"`
-}
 
 func Read() (State, error) {
 	s, err := thisUser()

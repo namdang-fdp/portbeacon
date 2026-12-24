@@ -33,6 +33,11 @@
 | The folder inside the repository is part of the hash | `npm test` in `web` and in `api` are different commands |
 | A waiting job not heard from for 10 seconds is passed over | A stopped (Ctrl+Z) stand-in would block everyone |
 | The main lock is waited for at most 2 seconds, then the command runs | Same reason |
+| The hook finds the stand-ins next to its own program | A session can have another `HOME` or `XDG_DATA_HOME` than the shell that turned the queue on |
+| `gate off` also goes through the copies it kept | The files depend on the shell's environment, so the one that turns it off may not name the same ones |
+| Projects and Settings are one pull request | The screen's button leads to the switch, so neither is finished without the other |
+| A port outside Git is shown only beside something else | Desktop programs listen too, and would each become a project |
+| The ports Docker publishes are read from Docker | Its own process holds them, so they lead to no folder |
 
 ## Review Focus
 
@@ -42,7 +47,7 @@
 4. The settings file is a link, has no hooks, or is not valid JSON: followed, added, left alone with a message.
 5. Someone changes the settings file between `gate on` and `gate off`: only PortBeacon's entry goes away.
 
-## Part 1: the queue (pull request 1)
+## Part 1: the queue
 
 All in `backend/internal/gate` unless a path is given.
 
@@ -108,7 +113,7 @@ func projects.Repository(folder string) (common, top string) // reads .git, star
 - [ ] Implement `gate on [--yes]`, `off`, `status`, `set <limit> <value|suggested>`; the core drops the stand-ins from its own `PATH` and refreshes the copy and the links at start.
 - [ ] Try it with real agents without touching the developer's settings, then open the pull request.
 
-## Part 2: the Projects screen (pull request 2)
+## Part 2: the Projects screen
 
 **Files:** `backend/internal/projects/projects.go`, `service.go`, `bridge.rs`, `src/workbench/Projects.jsx`, `main.jsx`, `workbench.css`
 
@@ -116,7 +121,7 @@ func projects.Repository(folder string) (common, top string) // reads .git, star
 - [ ] `projects` and `gateJob` (run now, cancel) calls; the screen as sketched in the design; every stop asks first.
 - [ ] Check at 320, 768 and 1180 px and in the real window.
 
-## Part 3: Settings and documentation (pull request 3)
+## Part 3: Settings and documentation
 
 - [ ] `gate` and `gateSet` calls; the switch with a dialog that shows files and exact lines; the four limits with their suggestions.
 - [ ] README, ARCHITECTURE, CHANGELOG.

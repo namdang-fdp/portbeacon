@@ -1,6 +1,7 @@
 # Projects screen and a queue for heavy commands
 
-Status: approved on 2026-12-24. The [plan](../plans/2026-12-24-queue-and-projects.md) lists what was decided afterwards.
+Status: approved on 2026-12-24. What building it changed is
+already in the text below, and the [plan](../plans/2026-12-24-queue-and-projects.md) says why.
 
 ## Why
 
@@ -94,15 +95,19 @@ flowchart TD
 A folder holds one link for each of `docker`, `npm`, `npx`, `pnpm`, `yarn`,
 `bun`, `bunx`, `cargo`, `go`, `mvn`, `gradle`, `java` and `pytest`. Each points to
 a copy of `portbeacon-core`, which acts as a stand-in when it is started under one
-of those names. It starts in about 2.5 ms, and the installers need no new file.
+of those names. The installers need no new file. It adds 2 ms to a command that is
+never heavy and 7 ms to one it knows to be light, and 11 ms at the 95th percentile.
 
 - `java` is there because `./gradlew` and `./mvnw` are called by path and start
   `java`. When `JAVA_HOME` is set they skip it, and are missed.
 - A link exists only for a program the developer has, so `command -v pnpm` stays
-  truthful. The links and the copy are refreshed when PortBeacon starts, from the
-  `PATH` of the developer's shell.
-- The stand-in finds the real program on `PATH`, skipping its own folder. It passes
-  on arguments, input, output, signals and the exit code unchanged.
+  truthful. The copy is refreshed when PortBeacon starts, and a link for a program
+  installed later is added when the next Claude session starts.
+- The stand-in finds the real program on `PATH`, skipping every stand-in, and then
+  *becomes* it. So arguments, input, output, signals, the exit code and even the PID
+  are the real ones.
+- A second copy of itself, which belongs to no one and has no output, watches the
+  command from outside: it measures it and gives the place back.
 - Some uses are never heavy, such as `docker ps` or `npm --version`. Those are
   replaced by the real program at once. Heavy kinds are: `docker` build, buildx, run
   and compose up/build/run; `npm`, `pnpm`, `yarn` and `bun` test, run, install, ci
@@ -143,15 +148,16 @@ cannot be written, the command simply runs.
 
 - Each waiting or running job is one file with a number: the agent, the folder, the
   short name, what it is expected to need, and when it came and started.
-- A job ends when the real command exits: the stand-in then removes the file. What
+- A job ends when the real command exits: the watcher then removes the file. What
   the command leaves running, such as a server or the Gradle daemon, does not keep
   the place.
 - The job also keeps its file locked, and hands that lock to the real command. This
-  is for a stand-in that was killed. A file nobody has locked is a job that is gone,
-  and the next one to look removes it. While the real command still holds the lock,
-  the place is kept, up to the longest hold. None of this needs a PID.
+  is for a watcher that is gone, as in Codex's sandbox, which ends it together with
+  the command. A file nobody has locked is a job that is gone, and the next one to
+  look removes it. None of this needs a PID.
 - One more lock, held for a moment, is taken to hand out numbers and to decide.
-  A waiting job looks again every half second.
+  A waiting job looks again every half second. One that has not looked for ten
+  seconds was stopped, and is passed over.
 
 ### When a job may start
 
@@ -204,7 +210,7 @@ program.
 
 ### What it learns
 
-After each job the stand-in records the time taken, the most RAM used, and whether
+After each job the watcher records the time taken, the most RAM used, and whether
 it loaded the disk.
 
 - **RAM** is the larger of two readings, taken every second: the job's own processes
@@ -213,17 +219,17 @@ it loaded the disk.
   the work outside the command's own processes.
 - **Loaded the disk** means that, while it ran alone, something was stuck waiting
   for the disk more than 20% of the time.
-- **What a command needs** is the highest of its last five runs with the same
+- **What a command needs** is the highest of its last ten runs with the same
   arguments in the same repository. All worktrees of a repository share this. With
-  other arguments, it is the highest of that command's last five runs there. With
+  other arguments, it is the highest of that command's last ten runs there. With
   neither, the command is unknown.
 - **Light** means under 300 MB, under 10 seconds and no disk load, with the same
   arguments. Light commands skip the line but are still measured, so one that grows
   stops being light.
 
 The record is kept with the stand-ins, in PortBeacon's own data folder. Codex's
-sandbox cannot write there, so a stand-in inside it leaves its result in the queue
-folder, and the next one outside picks it up.
+sandbox cannot write there, so the result stays in the queue folder, and the next one
+outside picks it up.
 
 ### What the agent sees
 
@@ -330,7 +336,8 @@ Each step is a pull request that works on its own.
 
 - Table tests of the decision, one for each rule above and for its limit.
 - Five waiting jobs start in the order they came.
-- Killing a stand-in keeps its place until the real command ends.
+- Killing the command frees its place at once. Killing the watcher keeps the place
+  until the command ends.
 - A command that leaves a process running in the background gives its place back.
 - A job in a separate process namespace, as in Codex's sandbox, is seen as alive.
 - Exit code, signals, input, and arguments with spaces and line breaks arrive
@@ -338,17 +345,22 @@ Each step is a pull request that works on its own.
 - A light command takes less than 20 ms longer than without the queue.
 - `gate on` then `gate off` leaves realistic settings and shell files identical.
 - Table tests of the suggested limits, and that a changed limit survives a restart.
-- With the finished program, installed the real way: the four Orca agents again, one
-  of them on an Orca account of its own, Claude in auto mode, and Codex inside its
-  sandbox, each waiting more than two minutes. The trials used temporary settings and
-  covered neither auto mode nor a long wait in the sandbox.
-- Four jobs of 3 GB each started together on the 14.5 GB laptop: they take turns,
-  and available RAM stays above the RAM to keep free.
+- With the finished program: Claude in auto mode and Codex inside its sandbox, each
+  waiting more than two minutes. The first trials covered neither.
+- Four jobs started together with room for only two: they take turns, and available
+  RAM stays above the RAM to keep free. This was done with 500 MB each, because the
+  laptop was in use.
+
+Not repeated with the finished program: the four Orca agents, and an account of its
+own in Orca. That needs the developer's real settings, so it is left to the first
+days of use.
 
 ## Known limits
 
 - About 3% of heavy commands call a program by its full path, and about 1% change
   `PATH` first, as `fnm env` does. These do not wait. Nor does `python -m pytest`.
+- A shell file that sets `ZDOTDIR` or `CLAUDE_CONFIG_DIR` is not known to an app
+  started from the desktop. There `gate on` in a terminal finds the right files.
 - A first run is a guess. A wrong guess can still overload the machine.
 - Of 9,200 heavy steps in three weeks of history, 53% came back with the same
   arguments in the same repository, 43% with new arguments, and 4% were new. So a

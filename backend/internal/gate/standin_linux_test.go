@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -22,17 +21,25 @@ type bench struct {
 	environ     []string
 }
 
-var built = sync.OnceValues(func() ([]byte, error) {
-	folder, err := os.MkdirTemp("", "gate")
+var finished string // the folder with the finished program
+
+func TestMain(m *testing.M) {
+	var err error
+	if finished, err = os.MkdirTemp("", "gate"); err == nil {
+		var output []byte
+		if output, err = exec.Command("go", "build", "-o", finished, "../../cmd/portbeacon").CombinedOutput(); err != nil {
+			err = fmt.Errorf("%w\n%s", err, output)
+		}
+	}
+	code := 1
 	if err != nil {
-		return nil, err
+		fmt.Fprintln(os.Stderr, err)
+	} else {
+		code = m.Run()
 	}
-	defer func() { _ = os.RemoveAll(folder) }()
-	if output, err := exec.Command("go", "build", "-o", folder, "../../cmd/portbeacon").CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("%w\n%s", err, output)
-	}
-	return os.ReadFile(filepath.Join(folder, "portbeacon"))
-})
+	_ = os.RemoveAll(finished)
+	os.Exit(code)
+}
 
 func newBench(t *testing.T, l Limits) *bench {
 	t.Helper()
@@ -44,11 +51,9 @@ func newBench(t *testing.T, l Limits) *bench {
 			t.Fatal(err)
 		}
 	}
-	raw, err := built()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(b.home, program), raw, 0o700); err != nil {
+	// A link, because a file that is being written cannot be run, and the parallel
+	// tests start processes that inherit it.
+	if err := os.Link(filepath.Join(finished, "portbeacon"), filepath.Join(b.home, program)); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(b.fakes, "npm"), "#!/bin/sh\neval \"$DOES\"\n", 0o755)
