@@ -37,7 +37,8 @@ What was measured on one 16-thread, 14.5 GB laptop:
 
 ## Not in this version
 
-- Windows. Nothing here has been tried there.
+- macOS and Windows. The first version is for Linux. Elsewhere the Projects entry
+  and the switch are not shown, and nothing else changes.
 - Agents other than Claude Code and Codex.
 - Hard memory limits. Linux can enforce them, but they kill instead of wait.
 - Encrypted env files, and a skill that installs the queue. Both come later. The
@@ -59,14 +60,19 @@ What was measured on one 16-thread, 14.5 GB laptop:
 | **Hook that rewrites commands**, as [heavy-gate](https://github.com/MatiasGigena/heavy-gate) does | One setting, nothing on `PATH` | It guesses from text. Nearly every heavy command has several steps, so light steps hold a place too, and `docker` inside a script is missed |
 | **Stand-ins on the agent's `PATH`** (chosen) | Only the heavy step waits, also inside scripts, for any agent, with the command unchanged | Misses programs called by full path |
 
-The maintainer picked stand-ins. A trial with real Claude Code 2.1.354 and Codex
-0.180.0 then showed that both go through them, that a command waiting about a
-minute ends normally in both, and these points the design has to handle:
+The maintainer picked stand-ins. Two trials followed, with real Claude Code 2.1.354
+and Codex 0.180.0. In the second, Orca ran four agents at once: Claude and Codex, each
+as a chat and in a terminal. All four waited over two minutes behind two other jobs,
+started in the order they came, two at a time, and reported the right result. The
+trials also showed what the design has to handle:
 
 - Codex's sandbox numbers processes on its own, so a PID means nothing outside it.
 - Its sandbox can write to `/tmp`, but not to the home folder.
 - A plain file lock let a later command in first.
 - When the stand-in was killed, its place was freed while the real command ran on.
+  Handing the lock to the real command fixed that in the second trial.
+- One Claude chat read "waiting, number 2 in line" as a second test run queued behind
+  its own. The message has to say that this command has not started.
 
 ## How it works
 
@@ -110,9 +116,13 @@ of those names. It starts in about 2.5 ms, and the installers need no new file.
   through `CLAUDE_ENV_FILE`. It applies to sessions started afterwards.
 - **Codex:** one marked line at the end of the shell's startup file. It acts only
   when `CODEX_THREAD_ID` is set, which Codex does for its commands, so a normal
-  terminal is unaffected. It applies from the next command on. Tried with zsh and
-  `~/.zshenv` on Linux. macOS reorders `PATH` after that file, so zsh there needs
-  `~/.zprofile`. Bash needs the file its login shell reads.
+  terminal is unaffected. It applies from the next command on. For zsh the
+  file is `~/.zshenv`, which was tried. For bash it is the one its login shell reads,
+  which was not.
+- **Orca** starts the same two programs and needs nothing of its own. Its Claude
+  chats read the developer's settings, and its separate Claude accounts carry a copy
+  of them. A Codex line in the shell's startup file works whichever settings folder
+  Orca gives Codex.
 
 Both files belong to the developer. Before the first change, a dialog names the
 files and the exact lines. Everything else in them stays as it is, a copy is kept,
@@ -120,7 +130,8 @@ a linked file is followed rather than replaced, and a settings file that does no
 parse is left alone with a message. If the stand-ins' folder is ever deleted, both
 changes do nothing.
 
-`portbeacon-core gate on`, `gate off` and `gate status` do the same as the switch.
+`portbeacon-core gate on`, `gate off` and `gate status` do the same as the switch, and
+`gate set` changes a limit.
 
 ### The queue
 
@@ -136,7 +147,7 @@ cannot be written, the command simply runs.
 - The job also keeps its file locked, and hands that lock to the real command. This
   is for a stand-in that was killed. A file nobody has locked is a job that is gone,
   and the next one to look removes it. While the real command still holds the lock,
-  the place is kept, for ten minutes at most. None of this needs a PID.
+  the place is kept, up to the longest hold. None of this needs a PID.
 - One more lock, held for a moment, is taken to hand out numbers and to decide.
   A waiting job looks again every half second.
 
@@ -145,28 +156,49 @@ cannot be written, the command simply runs.
 Only the first in line is considered. It starts when all of these hold:
 
 1. **RAM:** what is available now, minus what running jobs are still expected to
-   take, minus what this job needs, leaves at least 2 GB.
-2. **CPU:** fewer jobs are running than one for every four CPU threads, with a
-   minimum of two.
-3. **Disk:** in the last ten seconds, something was stuck waiting for the disk less
-   than 30% of the time. Also, two commands known to load the disk never run
-   together. Linux only.
-4. **Unknown commands** run beside at most one other job, and count as 2 GB.
+   take, minus what this job needs, leaves the *RAM to keep free*.
+2. **CPU:** fewer jobs are running than the *jobs at once*.
+3. **Disk:** in the last ten seconds, something was stuck waiting for the disk for
+   less of the time than the *disk limit*. Also, two commands known to load the disk
+   never run together.
+4. **Unknown commands** run beside at most one other job, and count as an eighth of
+   the machine's RAM, from 1 to 4 GB.
 
 If no job is running, the first in line always starts, even when it does not fit.
 Otherwise one large build could block everyone for good.
 
-A job counts for at most ten minutes, or until it has listened on a port for 30
-seconds, as a development server does. After that its memory still shows up as RAM
-that is not available. So a server or a stuck test never blocks the line.
+A job counts for no longer than the *longest hold*, or until it has listened on a
+port for 30 seconds, as a development server does. After that its memory still shows
+up as RAM that is not available. So a server or a stuck test never blocks the line.
 
 `docker compose up` keeps its place for 60 seconds after it ends, because its
 containers fill their memory after the command returns. Its file then carries an
 end time in place of a lock.
 
-The 2 GB and the number of jobs can be changed in Settings. The other numbers are
-first guesses. Each decision is written with its reason to a small log in the
-queue folder, so they can be corrected from real use.
+### The limits belong to the developer
+
+PortBeacon suggests four limits from the machine it runs on. Each can be changed in
+Settings.
+
+| Limit | Suggested | 8 GB, 8 threads | 14.5 GB, 16 threads | 64 GB, 32 threads |
+|---|---|---|---|---|
+| RAM to keep free | 15% of RAM, from 1 to 8 GB, to the nearest half | 1 GB | 2 GB | 8 GB |
+| Jobs at once | One for every 4 threads, and no more than one for every 3 GB of the remaining RAM | 2 | 4 | 8 |
+| Disk limit | 30%, or 15% when the home folder is on a hard disk | 30% | 30% | 30% |
+| Longest hold | 10 minutes | 10 min | 10 min | 10 min |
+
+- A limit nobody has changed follows the suggestion, also after a RAM upgrade. A
+  changed one stays as it is, with the suggestion shown next to it and a button to go
+  back to it.
+- A change applies at once, also to jobs already waiting.
+- Values that make no sense are refused with the reason: more RAM than the machine
+  has, no jobs at all, or a hold of zero minutes. A disk limit of 100% turns that rule
+  off.
+- The suggestions are first guesses. Each decision is written with its reason to a
+  small log in the queue folder, so they can be corrected from real use.
+
+The numbers elsewhere in this document, such as what counts as light, stay inside the
+program.
 
 ### What it learns
 
@@ -193,17 +225,17 @@ folder, and the next one outside picks it up.
 
 ### What the agent sees
 
-Once when it starts to wait, then once a minute, on the error stream so that pipes
-keep working:
+One line when it starts to wait, one every minute, and one when it starts. They go to
+the error stream so that pipes keep working:
 
 ```text
-[portbeacon] npm test is waiting, 2nd in line. It needs about 3 GB and 1.2 GB is free
-for it. It starts by itself: do not cancel it or run it again.
+[portbeacon] npm test has NOT started yet: the machine is busy. It is number 2 in line
+and needs about 3 GB. It starts by itself. Keep waiting, and do not run it again.
+[portbeacon] npm test starts now, after waiting 2 min 18 s.
 ```
 
 Claude moves a command that takes over two minutes to the background and is told
-when it ends. Codex stayed with the command for the 52 seconds it waited in the
-trial.
+when it ends. In the trial Codex stayed with the command for 140 seconds.
 
 ## The Projects screen
 
@@ -246,6 +278,8 @@ Opening a project shows its worktrees, on a page of its own with a way back:
   folder is gone, they are listed on their own, because those are the ones people
   forget.
 - **RAM** is what the agents, everything they started, and the containers hold now.
+  What they started matters: one Claude chat held 0.8 GB, 0.7 GB of it in the tool
+  servers (MCP) it had opened.
 - **Stop containers** appears where containers run without an agent. It lists each
   one and asks first.
 - **Run now** skips the line. **Cancel** ends a waiting job with exit code 75 and
@@ -256,7 +290,17 @@ Opening a project shows its worktrees, on a page of its own with a way back:
 - Env files will be a second part of the project's page.
 
 **Settings** gets one switch, "Queue heavy commands from agents", which shows
-whether Claude and Codex are connected, and the two numbers above. It starts off.
+whether Claude and Codex are connected, and the four limits. It starts off.
+
+```text
+Queue heavy commands from agents                                       [ On ]
+Claude: connected    Codex: connected
+
+RAM to keep free     [ 3 ] GiB    Suggested: 2 GiB   [Use suggested]
+Jobs at once         [ 4 ]        Suggested for 16 threads and 14.5 GiB
+Disk limit           [ 30 ] %     Suggested for a solid-state drive
+Longest hold         [ 10 ] min   Suggested
+```
 
 ## Where the code goes
 
@@ -274,9 +318,9 @@ stand-ins out of their `PATH`.
 
 ## Order of work
 
-1. The queue and `gate on/off/status`, tried with real agents.
+1. The queue, its limits and the `gate` commands, tried with real agents.
 2. The Projects screen, with the queue on it.
-3. The Settings switch and the user documentation.
+3. The switch and the limits in Settings, and the user documentation.
 
 Each step is a pull request that works on its own.
 
@@ -291,11 +335,13 @@ Each step is a pull request that works on its own.
   unchanged. With the queue folder unusable, the command still runs.
 - A light command takes less than 20 ms longer than without the queue.
 - `gate on` then `gate off` leaves realistic settings and shell files identical.
-- With real agents: Claude in a terminal, in auto mode and inside an orchestrator,
-  and Codex both in a terminal and through its app server, each waiting more than
-  two minutes. The trial covered none of these.
+- Table tests of the suggested limits, and that a changed limit survives a restart.
+- With the finished program, installed the real way: the four Orca agents again, one
+  of them on an Orca account of its own, Claude in auto mode, and Codex inside its
+  sandbox, each waiting more than two minutes. The trials used temporary settings and
+  covered neither auto mode nor a long wait in the sandbox.
 - Four jobs of 3 GB each started together on the 14.5 GB laptop: they take turns,
-  and available RAM stays above 2 GB.
+  and available RAM stays above the RAM to keep free.
 
 ## Known limits
 
@@ -306,6 +352,3 @@ Each step is a pull request that works on its own.
   arguments in the same repository, 43% with new arguments, and 4% were new. So a
   quick test with new arguments is often taken for a big one. It waits only while
   the machine is short of room, and the log will show whether that is too careful.
-- macOS reports no time stuck waiting for the disk, so only RAM and the number of
-  jobs count there.
-- How Codex behaves when a command waits for more than a minute is not known yet.
