@@ -52,6 +52,12 @@ func command(args []string, in io.Reader, out io.Writer) error {
 	case name == "watching" && len(args) == 2:
 		return watch(args[1])
 	case name == "hook":
+		// The session can have other folders set than the shell that turned this on.
+		self, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		s.home = filepath.Dir(self)
 		return s.hook()
 	case name == "on":
 		return turnOnAfterYes(s, slices.Contains(args, "--yes"), in, out)

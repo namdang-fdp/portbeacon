@@ -344,3 +344,16 @@ func TestTheQueueForgetsWhatIsGone(t *testing.T) {
 		t.Error("a job that is only stopped was thrown away")
 	}
 }
+
+func TestTheHookFindsItsOwnStandIns(t *testing.T) {
+	b := newBench(t, oneAtATime)
+	out := filepath.Join(t.TempDir(), "env")
+	cmd := exec.Command(filepath.Join(b.home, program), "gate", "hook")
+	cmd.Env = append(b.environ, "CLAUDE_ENV_FILE="+out, "HOME=/nowhere", "XDG_DATA_HOME=/nowhere")
+	if output, err := cmd.CombinedOutput(); err != nil || len(output) > 0 {
+		t.Fatalf("%v %q", err, output)
+	}
+	if want := "export PATH='" + filepath.Join(b.home, "bin") + "':\"$PATH\"\n"; read(t, out) != want {
+		t.Errorf("%q", read(t, out))
+	}
+}
