@@ -359,6 +359,8 @@ days of use.
 
 - About 3% of heavy commands call a program by its full path, and about 1% change
   `PATH` first, as `fnm env` does. These do not wait. Nor does `python -m pytest`.
+- For zsh the Codex line runs before `~/.zprofile`. Programs in a folder that file puts
+  first on `PATH`, as some version managers do, do not wait.
 - A shell file that sets `ZDOTDIR` or `CLAUDE_CONFIG_DIR` is not known to an app
   started from the desktop. There `gate on` in a terminal finds the right files.
 - A first run is a guess. A wrong guess can still overload the machine.

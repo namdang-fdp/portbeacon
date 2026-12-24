@@ -112,7 +112,7 @@ export function Projects({ request, onSettings }) {
       } catch (err) {
         if (active) setError(String(err));
       } finally {
-        if (active) timer = setTimeout(update, 4000);
+        if (active) timer = setTimeout(update, 6000);
       }
     }
     update();
