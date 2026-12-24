@@ -2,11 +2,7 @@ package tools
 
 import (
 	"context"
-	"os"
-	"runtime"
 	"testing"
-
-	"github.com/shirou/gopsutil/v4/process"
 )
 
 func TestToolMatchingUsesProcessNames(t *testing.T) {
@@ -81,15 +77,5 @@ func TestDescribeNamesTheProgramAndHidesTheRest(t *testing.T) {
 		if name, command := describe("process", test.arguments); name != test.name || command != test.command {
 			t.Errorf("%q: %q %q, want %q %q", test.arguments, name, command, test.name, test.command)
 		}
-	}
-}
-
-func TestFootprintOfThisProcess(t *testing.T) {
-	memory, swap, estimated := footprint(context.Background(), &process.Process{Pid: int32(os.Getpid())})
-	if memory < 1<<20 || swap > memory {
-		t.Errorf("memory %d, swap %d", memory, swap)
-	}
-	if estimated != (runtime.GOOS != "linux") {
-		t.Errorf("estimated is %t on %s", estimated, runtime.GOOS)
 	}
 }

@@ -3,14 +3,12 @@ package tools
 import (
 	"cmp"
 	"context"
-	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/namdang-fdp/portbeacon/backend/internal/host"
 	"github.com/namdang-fdp/portbeacon/backend/internal/ports"
 	"github.com/shirou/gopsutil/v4/process"
 )
@@ -107,31 +105,6 @@ func sessions(nodes []node) [][][]node {
 	return result
 }
 
-// footprint also counts what was moved to swap. Linux divides shared memory among
-// the processes that use it. Elsewhere, and for another user's process, only the
-// resident size can be read, so a sum of those is an estimate.
-func footprint(ctx context.Context, proc *process.Process) (memory, swap uint64, estimated bool) {
-	rollup, err := os.ReadFile(fmt.Sprintf("/proc/%d/smaps_rollup", proc.Pid))
-	if err != nil {
-		if usage, err := proc.MemoryInfoWithContext(ctx); err == nil {
-			memory = usage.RSS
-		}
-		return memory, 0, memory > 0
-	}
-	for line := range strings.Lines(string(rollup)) {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || fields[0] != "Pss:" && fields[0] != "SwapPss:" {
-			continue
-		}
-		kib, _ := strconv.ParseUint(fields[1], 10, 64)
-		memory += kib * 1024
-		if fields[0] == "SwapPss:" {
-			swap = kib * 1024
-		}
-	}
-	return memory, swap, false
-}
-
 var (
 	launcher   = regexp.MustCompile(`^(node|deno|bunx?|npm|npx|pnpm|yarn|uvx?|python[\d.]*)$`)
 	inlineCode = regexp.MustCompile(`^(-[A-Za-z]*[cep]|--eval|--print)$`)
@@ -195,7 +168,7 @@ func AI(ctx context.Context) ([]Session, error) {
 				part.Name, part.Command = describe(ports.Name(ctx, top), arguments)
 			}
 			for _, n := range group {
-				memory, swap, estimated := footprint(ctx, byPID[n.pid])
+				memory, swap, estimated := host.Footprint(ctx, byPID[n.pid])
 				part.Memory += memory
 				part.Swap += swap
 				session.Estimated = session.Estimated || estimated
