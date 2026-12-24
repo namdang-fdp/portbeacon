@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -60,9 +61,13 @@ func sdkTool(subdir, name string) string {
 }
 
 func cli(ctx context.Context, program string, args ...string) (string, error) {
-	output, err := exec.CommandContext(ctx, program, args...).CombinedOutput()
+	output, err := exec.CommandContext(ctx, program, args...).Output()
 	if err != nil {
-		return "", fmt.Errorf("%s: %w: %s", filepath.Base(program), err, strings.TrimSpace(string(output)))
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return "", fmt.Errorf("%s: %w: %s", filepath.Base(program), err, strings.TrimSpace(string(exit.Stderr)))
+		}
+		return "", fmt.Errorf("%s: %w", filepath.Base(program), err)
 	}
 	return strings.TrimSpace(string(output)), nil
 }

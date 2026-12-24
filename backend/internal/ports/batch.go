@@ -24,14 +24,16 @@ type StopResult struct {
 
 var runtimeNames = map[string]string{
 	"bun": "JavaScript", "deno": "JavaScript", "node": "JavaScript", "nodejs": "JavaScript",
-	"python": "Python", "python3": "Python", "py": "Python",
+	"python": "Python", "py": "Python",
 	"java": "JVM", "javaw": "JVM", "dotnet": ".NET",
 	"go": "Go", "ruby": "Ruby", "php": "PHP", "rustc": "Rust",
 	"cargo": "Rust", "dart": "Dart",
 }
 
 func nameOf(name string) string {
-	return strings.TrimSuffix(strings.ToLower(filepath.Base(name)), ".exe")
+	name = strings.TrimSuffix(strings.ToLower(filepath.Base(name)), ".exe")
+	// python3.13 is still Python.
+	return strings.TrimRight(name, "0123456789.")
 }
 
 func warning(name string) string {
@@ -93,10 +95,10 @@ func Family(ctx context.Context, pid int32, startedAt int64) ([]StopTarget, erro
 			children[parent] = append(children[parent], proc)
 		}
 	}
-	targets := make([]StopTarget, 0)
+	targets := []StopTarget{{pid, startedAt, root.Name, warning(root.Name)}}
 	visited := map[int32]bool{pid: true}
-	// Order descendants before their parent so a selected family cannot orphan
-	// a child before its identity is checked.
+	// Parents go first: a supervisor that outlives its child starts a new one.
+	// Every target keeps its own start time, so an orphan is still recognised.
 	var descend func(int32, int64)
 	descend = func(parent int32, parentStart int64) {
 		for _, child := range children[parent] {
@@ -108,13 +110,12 @@ func Family(ctx context.Context, pid int32, startedAt int64) ([]StopTarget, erro
 			if err != nil || start < parentStart {
 				continue
 			}
-			descend(child.Pid, start)
-			name, _ := child.NameWithContext(ctx)
+			name := Name(ctx, child)
 			targets = append(targets, StopTarget{child.Pid, start, name, warning(name)})
+			descend(child.Pid, start)
 		}
 	}
 	descend(pid, startedAt)
-	targets = append(targets, StopTarget{pid, startedAt, root.Name, warning(root.Name)})
 	return targets, ctx.Err()
 }
 
@@ -132,7 +133,9 @@ func StopBatch(ctx context.Context, targets []StopTarget) ([]StopResult, error) 
 	result := make([]StopResult, 0, len(targets))
 	for _, target := range targets {
 		entry := StopResult{PID: target.PID}
-		if err := Stop(ctx, target.PID, target.StartedAt); err != nil {
+		err := Stop(ctx, target.PID, target.StartedAt)
+		// Children often leave with the parent that was just stopped.
+		if alive, _ := process.PidExistsWithContext(ctx, target.PID); err != nil && alive {
 			entry.Error = err.Error()
 		}
 		result = append(result, entry)

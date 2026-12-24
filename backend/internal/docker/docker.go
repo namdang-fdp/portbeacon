@@ -25,9 +25,15 @@ type Container struct {
 var containerID = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 
 func run(ctx context.Context, args ...string) ([]byte, error) {
-	output, err := exec.CommandContext(ctx, "docker", args...).Output()
+	return output(exec.CommandContext(ctx, "docker", args...))
+}
+
+// output keeps stderr out of the result: the CLI prints warnings there, and the
+// result is parsed.
+func output(cmd *exec.Cmd) ([]byte, error) {
+	result, err := cmd.Output()
 	if err == nil {
-		return output, nil
+		return result, nil
 	}
 	if failure, ok := err.(*exec.ExitError); ok {
 		message := strings.TrimSpace(string(failure.Stderr))
@@ -124,9 +130,6 @@ func Action(ctx context.Context, id, action string) error {
 		return err
 	}
 	args = append(args, action)
-	if action != "start" {
-		args = append(args, "--time", "1")
-	}
 	_, err = runLocal(ctx, append(args, id)...)
 	return err
 }
@@ -142,11 +145,7 @@ func localCommand(ctx context.Context, args ...string) *exec.Cmd {
 }
 
 func runLocal(ctx context.Context, args ...string) ([]byte, error) {
-	output, err := localCommand(ctx, args...).CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("Docker: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	return output, nil
+	return output(localCommand(ctx, args...))
 }
 
 func LogCommand(ctx context.Context, id string) (func(context.Context) *exec.Cmd, error) {
