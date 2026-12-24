@@ -1,37 +1,36 @@
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod ai;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod avd;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod docker;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod export;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod gpu;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod i18n;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod logs;
-#[cfg(not(feature = "go-preview"))]
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "legacy", target_os = "macos"))]
 mod menu;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod ports;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod procinfo;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod runtimes;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod sim;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod tray;
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 mod watch;
 
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 use tauri::{Emitter, Manager};
 
-#[cfg(not(feature = "go-preview"))]
+#[cfg(feature = "legacy")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -55,7 +54,6 @@ pub fn run() {
             logs::start_logs,
             logs::stop_logs,
             ports::local_ip,
-            ports::kill_process,
             ports::kill_processes,
             ports::kill_processes_elevated,
             avd::list_avds,
@@ -124,12 +122,13 @@ pub fn run() {
         });
 }
 
-#[cfg(feature = "go-preview")]
+#[cfg(not(feature = "legacy"))]
 mod bridge;
-#[cfg(feature = "go-preview")]
+#[cfg(not(feature = "legacy"))]
 mod workbench_tray;
 
-#[cfg(feature = "go-preview")]
+#[cfg(not(feature = "legacy"))]
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -147,5 +146,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running PortBeacon preview");
+        .expect("error while running PortBeacon");
 }

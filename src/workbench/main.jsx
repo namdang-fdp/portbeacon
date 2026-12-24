@@ -274,7 +274,7 @@ function App() {
   const { ports, metrics, error } = useSnapshot();
   return <div className="app-shell">
     <header className="topbar">
-      <h1><img src="/workbench-logo.svg" alt="" />PortBeacon</h1>
+      <h1><img src="/portbeacon-logo.svg" alt="" />PortBeacon</h1>
       <nav aria-label="Views">
         {views.map(([id, label, Icon]) =>
           <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>

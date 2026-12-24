@@ -1,7 +1,7 @@
 {
   "name": "portbeacon",
   "private": true,
-  "version": "0.6.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,14 +9,13 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "check": "node scripts/check.mjs && node scripts/risk.test.mjs",
-    "go:sidecar": "node scripts/build-sidecar.mjs",
-    "go:dev": "npm run go:sidecar && tauri dev --features go-preview --config src-tauri/tauri.go.conf.json",
-    "go:build": "npm run go:sidecar && tauri build --features go-preview --config src-tauri/tauri.go.conf.json"
+    "sidecar": "node scripts/build-sidecar.mjs",
+    "legacy:dev": "tauri dev --features legacy --config src-tauri/tauri.legacy.conf.json",
+    "legacy:build": "tauri build --features legacy --config src-tauri/tauri.legacy.conf.json"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "@fontsource-variable/space-grotesk": "^5.3.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-autostart": "^2.5.1",
     "@tauri-apps/plugin-opener": "^2",
@@ -32,7 +31,7 @@
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
   },
-  "description": "Find what's using a port and stop it. Open-source menu-bar app for listening ports, the processes behind them, and the emulators, simulators and containers that opened them. macOS, Linux, Windows.",
+  "description": "Find what's using a port and stop it. Open-source desktop app for listening ports, the processes behind them, and the emulators, simulators and containers that opened them. macOS, Linux, Windows.",
   "license": "MIT",
   "author": "Dorriss",
   "homepage": "https://github.com/namdang-fdp/portbeacon",
@@ -80,8 +79,7 @@
     "adb",
     "simctl",
     "open-source",
-    "i18n",
-    "rtl"
+    "go"
   ],
   "engines": {
     "node": ">=22.18"
