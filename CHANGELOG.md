@@ -11,6 +11,15 @@ All notable changes to this project are documented here. The format follows
 - **System** shows each disk's read and write speed, its response time (macOS and
   Linux), and its active time and temperature (Linux). On Linux it also shows how
   much of the time something was stuck waiting for a disk.
+- **Local tools** shows how much memory each AI tool holds together with everything
+  it started, such as MCP servers, and lists those programs. Memory moved to swap is
+  included and shown. macOS and Windows report less, so the figure there is marked
+  as an estimate.
+
+### Changed
+
+- **Local tools** lists an AI tool that another one started under that tool, not as
+  a separate row.
 
 ## [1.0.0]
 

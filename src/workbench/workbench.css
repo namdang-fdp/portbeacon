@@ -69,6 +69,10 @@ button.danger { color: #ffbbae; background: #3b231f; border-color: #774742; }
 .device-group { margin: 20px 0; }
 .device-group > h3 { margin: 0 0 10px; font-size: 15px; }
 .device-group td button { text-transform: capitalize; }
+/* Cuts the start: the end is what tells two worktrees of a project apart. */
+.tail { direction: rtl; text-align: left; }
+.part { background: var(--surface); }
+.part td:first-child { padding-left: 28px; }
 .log-dialog { width: min(840px, 90vw); }
 .log-output { min-height: 150px; max-height: 55vh; white-space: pre-wrap; overflow: auto; background: var(--control); padding: 12px; border-radius: 7px; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
 .settings-list { margin: 18px 0; }
