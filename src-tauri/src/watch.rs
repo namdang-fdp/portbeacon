@@ -61,7 +61,7 @@ impl Inner {
             at,
             cpu: previous.map(|_| stats.cpu),
             memory: (stats.memory_total > 0)
-                .then(|| 100.0 * stats.memory_used as f64 / stats.memory_total as f64),
+                .then_some(100.0 * stats.memory_used as f64 / stats.memory_total as f64),
             gpu: stats.gpu,
         };
         if previous.is_some_and(|older| older.at > at) {
