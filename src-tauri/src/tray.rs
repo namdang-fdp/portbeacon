@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::i18n::t;
 use crate::ports::PortEntry;
@@ -354,14 +354,24 @@ fn pids_of(id: &str) -> Vec<u32> {
         .collect()
 }
 
+fn show_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 fn on_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
         "quit" => app.exit(0),
         "show" => {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
+            show_window(app);
+        }
+        // The window asks first, with the same warnings as every other kill.
+        _ if id.starts_with("kill:") => {
+            show_window(app);
+            let _ = app.emit("tray-kill", pids_of(id));
         }
         _ => {
             // Device actions can block for seconds (the emulator shutdown wait),
@@ -372,12 +382,6 @@ fn on_menu_event<R: Runtime>(app: &AppHandle<R>, id: &str) {
             std::thread::spawn(move || {
                 let (kind, rest) = id.split_once(':').unwrap_or((&id, ""));
                 match kind {
-                    // One call, not one per pid: each `kill_process` builds its
-                    // own `System`, so a five-process family paid for five
-                    // full scans of the machine.
-                    "kill" => {
-                        crate::ports::kill_processes(pids_of(&id));
-                    }
                     "avd" => match rest.split_once(':') {
                         Some(("stop", serial)) => {
                             let _ = crate::avd::stop_avd(serial.to_string());

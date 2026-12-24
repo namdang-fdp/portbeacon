@@ -32,6 +32,9 @@ fn stop_inner(logs: &Logs) {
 }
 
 /// `id` is `sim:<udid>` or `avd:<serial>` — the same scheme the tray uses.
+///
+/// Stays on the main thread, unlike the device commands: it starts a process
+/// without waiting for it, and a stop must not overtake the start after it.
 #[tauri::command]
 pub fn start_logs<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
     let logs = app.state::<Logs>();
@@ -74,25 +77,31 @@ pub fn start_logs<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), Strin
     };
     *logs.child.lock().unwrap() = Some(child);
 
-    let pump = move |app: AppHandle<R>, reader: Box<dyn BufRead + Send>, channel: &'static str| {
+    let pump = move |app: AppHandle<R>, reader: Box<dyn BufRead + Send>, last: bool| {
         std::thread::spawn(move || {
-            for line in reader.lines().map_while(Result::ok) {
+            // Bytes, not `lines()`: a log line that is not UTF-8 is ordinary in
+            // logcat, and must not end the stream.
+            for line in reader.split(b'\n').map_while(Result::ok) {
                 // The stream outlived its start: drop it rather than mixing
                 // two devices' output into one view.
                 if *app.state::<Logs>().generation.lock().unwrap() != generation {
                     return;
                 }
-                let _ = app.emit(channel, line);
+                let line = String::from_utf8_lossy(&line);
+                let _ = app.emit("log-line", line.trim_end_matches('\r'));
             }
-            let _ = app.emit("log-ended", ());
+            // Only the stream still on screen has an ending worth announcing.
+            if last && *app.state::<Logs>().generation.lock().unwrap() == generation {
+                let _ = app.emit("log-ended", ());
+            }
         });
     };
 
-    pump(app.clone(), Box::new(BufReader::new(stdout)), "log-line");
+    pump(app.clone(), Box::new(BufReader::new(stdout)), true);
     if let Some(err) = stderr {
         // Tool errors ("no devices found") belong in the same view, or the
         // panel just sits empty with no explanation.
-        pump(app, Box::new(BufReader::new(err)), "log-line");
+        pump(app, Box::new(BufReader::new(err)), false);
     }
     Ok(())
 }

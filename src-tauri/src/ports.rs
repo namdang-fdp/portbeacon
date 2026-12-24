@@ -4,14 +4,16 @@
 //! then resolve the process *name* with `sysinfo` so the naming is identical
 //! on every OS (lsof truncates COMMAND, Windows `netstat` has no name at all).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
-use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System};
+use sysinfo::{Pid, Process, ProcessRefreshKind, RefreshKind, System};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct PortEntry {
     pub pid: u32,
+    /// With the PID, which process this is. See `Target`.
+    pub started_at: u64,
     pub port: u16,
     pub name: String,
     /// Human-meaningful owner: the .app it belongs to, the AVD it runs, or the
@@ -131,6 +133,23 @@ fn detail_for(argv: &str, cwd: Option<&str>, home: Option<&str>) -> String {
     }
 }
 
+pub fn argv(proc: &Process) -> Vec<String> {
+    proc.cmd()
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Node names its main thread "MainThread", and on Linux that is what the
+/// kernel reports for the whole process. The executable says `node`.
+pub fn process_name(proc: &Process) -> String {
+    let name = proc.name().to_string_lossy();
+    match proc.exe().and_then(|exe| exe.file_name()) {
+        Some(exe) if name.ends_with("MainThread") => exe.to_string_lossy().into_owned(),
+        _ => name.into_owned(),
+    }
+}
+
 /// Build a `Command` that never flashes a console window on Windows.
 pub fn cmd(program: impl AsRef<std::ffi::OsStr>) -> Command {
     // `mut` is only read on Windows; every other target just hands it back.
@@ -172,9 +191,13 @@ fn parse_lsof(stdout: &str) -> Vec<(u32, u16, bool)> {
 fn parse_netstat(stdout: &str) -> Vec<(u32, u16, bool)> {
     stdout
         .lines()
-        .filter(|l| l.contains("LISTENING"))
         .filter_map(|line| {
             let cols: Vec<&str> = line.split_whitespace().collect();
+            // Windows translates the state column, so a listener is known by
+            // its foreign port instead: only a listener has none.
+            if *cols.first()? != "TCP" || !cols.get(2)?.ends_with(":0") {
+                return None;
+            }
             let pid = cols.last()?.parse().ok()?;
             // Local Address is col 1; IPv6 looks like "[::]:3000" so take after last ':'
             let addr = cols.get(1)?;
@@ -197,10 +220,18 @@ fn raw_pairs() -> Result<Vec<(u32, u16, bool)>, String> {
         .output()
         .map_err(|e| format!("lsof failed: {e}"))?;
 
+    // Exit status 1 alone means "nothing is listening". With no rows and a
+    // complaint, it means lsof did not run properly.
+    let complaint = String::from_utf8_lossy(&out.stderr);
+    if !out.status.success() && out.stdout.is_empty() && !complaint.trim().is_empty() {
+        return Err(format!("lsof failed: {}", complaint.trim()));
+    }
+
     Ok(parse_lsof(&String::from_utf8_lossy(&out.stdout)))
 }
 
-/// Windows: `netstat -ano -p TCP`
+/// Windows: `netstat -ano`, without `-p TCP` because that means IPv4 only and
+/// hides a dev server bound to `[::1]`.
 ///
 /// ```text
 ///   Proto  Local Address      Foreign Address   State      PID
@@ -209,9 +240,16 @@ fn raw_pairs() -> Result<Vec<(u32, u16, bool)>, String> {
 #[cfg(windows)]
 fn raw_pairs() -> Result<Vec<(u32, u16, bool)>, String> {
     let out = cmd("netstat")
-        .args(["-ano", "-p", "TCP"])
+        .arg("-ano")
         .output()
         .map_err(|e| format!("netstat failed: {e}"))?;
+
+    if !out.status.success() {
+        return Err(format!(
+            "netstat failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
 
     Ok(parse_netstat(&String::from_utf8_lossy(&out.stdout)))
 }
@@ -263,27 +301,18 @@ pub fn scan(sys: &mut System) -> Result<Vec<PortEntry>, String> {
         .map(|(pid, port, lan)| {
             let proc = sys.process(Pid::from_u32(pid));
             let gpu = crate::gpu::per_process(pid);
-            let argv = proc
-                .map(|p| {
-                    p.cmd()
-                        .iter()
-                        .map(|a| a.to_string_lossy())
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                })
-                .unwrap_or_default();
+            let argv = proc.map(argv).unwrap_or_default();
             let cwd = proc
                 .and_then(|p| p.cwd())
                 .map(|c| c.to_string_lossy().into_owned());
-            let name = proc
-                .map(|p| p.name().to_string_lossy().into_owned())
-                .unwrap_or_else(|| "unknown".into());
+            let name = proc.map(process_name).unwrap_or_else(|| "unknown".into());
             PortEntry {
                 pid,
+                started_at: proc.map(|p| p.start_time()).unwrap_or(0),
                 port,
                 ai: crate::ai::label_for(&argv, &name, cwd.as_deref(), port),
                 name,
-                detail: detail_for(&argv, cwd.as_deref(), home.as_deref()),
+                detail: detail_for(&argv.join(" "), cwd.as_deref(), home.as_deref()),
                 memory: proc.map(|p| p.memory()).unwrap_or(0),
                 cpu: proc.map(|p| p.cpu_usage()).unwrap_or(0.0),
                 // `disk_usage()` counts since the previous refresh, and that
@@ -308,6 +337,21 @@ pub fn scan(sys: &mut System) -> Result<Vec<PortEntry>, String> {
     Ok(entries)
 }
 
+/// The process the user was shown. The OS reuses PIDs, and a confirmation can
+/// sit open for as long as it likes, so the start time has to match as well.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Target {
+    pub pid: u32,
+    pub started_at: u64,
+}
+
+impl Target {
+    fn find(self, sys: &System) -> Option<&Process> {
+        sys.process(Pid::from_u32(self.pid))
+            .filter(|proc| proc.start_time() == self.started_at)
+    }
+}
+
 #[derive(Serialize, Default, Debug)]
 pub struct KillReport {
     pub killed: Vec<u32>,
@@ -316,7 +360,7 @@ pub struct KillReport {
     /// leaves the real server running, orphaned onto init.
     pub children: Vec<u32>,
     /// Alive, but the OS refused — almost always another user's process.
-    pub denied: Vec<u32>,
+    pub denied: Vec<Target>,
     /// Already gone by the time we got there. Not an error.
     pub missing: Vec<u32>,
     /// How this platform asks for elevation, so the UI can say it plainly.
@@ -399,8 +443,8 @@ fn children_map(sys: &System) -> HashMap<u32, Vec<u32>> {
 /// Each target takes its descendants with it: a `dotnet watch` or `npm run dev`
 /// listener is a supervisor, and killing it alone leaves the actual server
 /// process alive, reparented to init, still holding its port.
-#[tauri::command]
-pub fn kill_processes(pids: Vec<u32>) -> KillReport {
+#[tauri::command(async)]
+pub fn kill_processes(targets: Vec<Target>) -> KillReport {
     let sys = process_tree();
     let children_of = children_map(&sys);
     let mut report = KillReport {
@@ -409,13 +453,14 @@ pub fn kill_processes(pids: Vec<u32>) -> KillReport {
     };
     let mut done: HashSet<u32> = HashSet::new();
 
-    for pid in pids {
+    for target in targets {
+        let pid = target.pid;
         if !done.insert(pid) {
             continue;
         }
         // The parent goes first: a supervisor still running when its child dies
         // simply starts a new one.
-        match sys.process(Pid::from_u32(pid)) {
+        match target.find(&sys) {
             None => {
                 // Its children were reparented to init long ago, so there is no
                 // tree left to walk from here.
@@ -426,7 +471,7 @@ pub fn kill_processes(pids: Vec<u32>) -> KillReport {
             Some(_) => {
                 // Refused, so the tree stays whole. This is also the guard that
                 // keeps a stray pid 1 from meaning "everything I own".
-                report.denied.push(pid);
+                report.denied.push(target);
                 continue;
             }
         }
@@ -439,11 +484,24 @@ pub fn kill_processes(pids: Vec<u32>) -> KillReport {
                 // A descendant that died with its parent is the normal case.
                 None => {}
                 Some(proc) if proc.kill() => report.children.push(kid),
-                Some(_) => report.denied.push(kid),
+                Some(proc) => report.denied.push(Target {
+                    pid: kid,
+                    started_at: proc.start_time(),
+                }),
             }
         }
     }
     report
+}
+
+/// The targets a password may be spent on. Never init: killing it, or what it
+/// spawned, is killing the whole machine, and elevated the OS would not stop us.
+fn elevated_roots(sys: &System, targets: &[Target]) -> Vec<u32> {
+    targets
+        .iter()
+        .filter(|t| t.pid > 1 && t.pid != std::process::id() && t.find(sys).is_some())
+        .map(|t| t.pid)
+        .collect()
 }
 
 /// Retry the refused ones with administrator rights.
@@ -451,23 +509,18 @@ pub fn kill_processes(pids: Vec<u32>) -> KillReport {
 /// Every platform gets its own native prompt — no password ever passes through
 /// this app. The PIDs are `u32`, so the command string they build is digits and
 /// spaces only and cannot carry a shell payload.
-#[tauri::command]
-pub fn kill_processes_elevated(pids: Vec<u32>) -> Result<(), String> {
-    if pids.is_empty() {
-        return Ok(());
-    }
+#[tauri::command(async)]
+pub fn kill_processes_elevated(targets: Vec<Target>) -> Result<(), String> {
     // The refused process almost certainly owns refused children too; asking
     // for the password twice for the same tree is the worse outcome.
     let sys = process_tree();
     let children_of = children_map(&sys);
-    let mut pids = pids;
+    let mut pids = elevated_roots(&sys, &targets);
+    if pids.is_empty() {
+        return Ok(());
+    }
     let mut seen: HashSet<u32> = pids.iter().copied().collect();
     for pid in pids.clone() {
-        // "Everything init spawned" is the whole machine, and with a password
-        // behind it the OS would not stop us.
-        if pid <= 1 {
-            continue;
-        }
         for kid in descendants(&children_of, pid) {
             if seen.insert(kid) {
                 pids.push(kid);
@@ -530,11 +583,11 @@ pub fn kill_processes_elevated(pids: Vec<u32>) -> Result<(), String> {
     }
 }
 
-/// One process, the tray's and the runtime panel's way in. Same path as the
-/// table's kill, so the descendant sweep can never apply to only one of them.
-#[tauri::command]
-pub fn kill_process(pid: u32) -> Result<(), String> {
-    let report = kill_processes(vec![pid]);
+/// One process, the runtime panel's way in. Same path as the table's kill, so
+/// the descendant sweep can never apply to only one of them.
+pub fn kill_process(target: Target) -> Result<(), String> {
+    let pid = target.pid;
+    let report = kill_processes(vec![target]);
     if report.killed.contains(&pid) {
         Ok(())
     } else if report.missing.contains(&pid) {
@@ -547,6 +600,15 @@ pub fn kill_process(pid: u32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    fn target(pid: u32) -> Target {
+        let sys = process_tree();
+        let started_at = sys
+            .process(Pid::from_u32(pid))
+            .map_or(0, |p| p.start_time());
+        Target { pid, started_at }
+    }
 
     #[test]
     fn parses_lsof() {
@@ -630,10 +692,29 @@ rapportd    555   me    5u  IPv6 0x1a2b3c4d5e6f7892      0t0  TCP [::1]:49152 (L
             .expect("spawn a sleep to kill");
         let pid = child.id();
         // PID 1 is init/launchd: alive, and never killable by a normal user.
-        let report = kill_processes(vec![pid, 1, 4_294_967_294]);
+        let real = target(pid);
+        let stale = Target {
+            started_at: real.started_at + 1,
+            ..real
+        };
+        assert_eq!(
+            kill_processes(vec![stale]).missing,
+            vec![pid],
+            "a reused pid is a different process"
+        );
+        assert_eq!(
+            elevated_roots(&process_tree(), &[target(1), stale, real]),
+            vec![pid],
+            "a password is never spent on init or a stale pid"
+        );
+        let report = kill_processes(vec![real, target(1), target(4_294_967_294)]);
 
         assert_eq!(report.killed, vec![pid], "our own child should die");
-        assert_eq!(report.denied, vec![1], "pid 1 is alive but protected");
+        assert_eq!(
+            report.denied,
+            vec![target(1)],
+            "pid 1 is alive but protected"
+        );
         assert_eq!(
             report.missing,
             vec![4_294_967_294],
@@ -674,7 +755,7 @@ rapportd    555   me    5u  IPv6 0x1a2b3c4d5e6f7892      0t0  TCP [::1]:49152 (L
         kid.sort_unstable();
         assert!(!kid.is_empty(), "the shell should have spawned a sleep");
 
-        let report = kill_processes(vec![pid]);
+        let report = kill_processes(vec![target(pid)]);
         let mut killed_kids = report.children.clone();
         killed_kids.sort_unstable();
         assert_eq!(report.killed, vec![pid]);
@@ -699,11 +780,18 @@ Active Connections
   TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       12345
   TCP    127.0.0.1:5432         0.0.0.0:0              LISTENING       987
   TCP    [::]:8080              [::]:0                 LISTENING       42
+  TCP    [::1]:5173             [::]:0                 ABH\u{d6}REN       43
   TCP    127.0.0.1:9999         127.0.0.1:1234         ESTABLISHED     7
+  UDP    0.0.0.0:5353           *:*                                    8
 ";
         assert_eq!(
             parse_netstat(out),
-            vec![(12345, 3000, true), (987, 5432, false), (42, 8080, true)]
+            vec![
+                (12345, 3000, true),
+                (987, 5432, false),
+                (42, 8080, true),
+                (43, 5173, false)
+            ]
         );
     }
 }

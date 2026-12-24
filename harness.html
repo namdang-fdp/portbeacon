@@ -83,7 +83,7 @@
       window.__fixtures = null;
 
       const fixtures = {
-        get_listening_ports: () => ports.map((row) => ({ cpu: 0, disk: 0, gpu: null, gpu_memory: 0, lan: false, ai: null, ...row })),
+        get_listening_ports: () => ports.map((row) => ({ started_at: row.pid * 10, cpu: 0, disk: 0, gpu: null, gpu_memory: 0, lan: false, ai: null, ...row })),
         get_system_overview: () => {
           const latest = systemSamples[systemSamples.length - 1];
           return {
@@ -123,9 +123,9 @@
         stop_logs: () => null,
         // 300 (postgres) refuses, which exercises the elevation retry prompt.
         kill_processes: (a) => ({
-          killed: a.pids.filter((p) => p !== 300),
-          children: a.pids.includes(100) ? [1001, 1002] : [],
-          denied: a.pids.filter((p) => p === 300),
+          killed: a.targets.map((t) => t.pid).filter((p) => p !== 300),
+          children: a.targets.some((t) => t.pid === 100) ? [1001, 1002] : [],
+          denied: a.targets.filter((t) => t.pid === 300),
           missing: [],
           elevation: "PortBeacon will ask for your password.",
         }),

@@ -46,6 +46,7 @@ export function LogView({ devices }: { devices: Device[] }) {
     const un = listen<string>("log-line", (e) => {
       pending.current.push(e.payload);
     });
+    const unEnded = listen("log-ended", () => setNotice(t("docker.logsEnded")));
     const flush = setInterval(() => {
       if (pending.current.length === 0) return;
       const batch = pending.current;
@@ -58,8 +59,9 @@ export function LogView({ devices }: { devices: Device[] }) {
     return () => {
       clearInterval(flush);
       un.then((f) => f());
+      unEnded.then((f) => f());
     };
-  }, []);
+  }, [t]);
 
   // Whatever is streaming must stop when this panel goes away, or the child
   // process outlives the view that asked for it.

@@ -76,7 +76,7 @@ fn running_serials() -> Vec<(String, String)> {
         .collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_avds() -> Result<Vec<Avd>, String> {
     // No Android SDK -> just show nothing, the same contract `list_simulators`
     // keeps for a machine without Xcode. Returning `Err` here blanked the
@@ -118,12 +118,12 @@ fn spawn_emulator(name: &str, extra: &[&str]) -> Result<(), String> {
         .map_err(|e| format!("failed to launch {name}: {e}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn launch_avd(name: String) -> Result<(), String> {
     spawn_emulator(&name, &[])
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_avd(serial: String) -> Result<(), String> {
     adb(&["-s", &serial, "emu", "kill"]).map(|_| ())
 }
@@ -150,7 +150,7 @@ fn kill_and_wait(serial: &str) -> Result<(), String> {
 
 /// Factory reset, the `simctl erase` equivalent: `-wipe-data` throws away
 /// userdata and snapshots on the next cold boot.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn wipe_avd(name: String, serial: Option<String>) -> Result<(), String> {
     if let Some(serial) = serial {
         kill_and_wait(&serial)?;
@@ -159,7 +159,7 @@ pub fn wipe_avd(name: String, serial: Option<String>) -> Result<(), String> {
 }
 
 /// Stop then start again, keeping the device's data.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn restart_avd(name: String, serial: Option<String>) -> Result<(), String> {
     if let Some(serial) = serial {
         kill_and_wait(&serial)?;

@@ -140,12 +140,7 @@ fn jvm_daemons() -> Vec<Runtime> {
     sys.processes()
         .values()
         .filter_map(|p| {
-            let argv = p
-                .cmd()
-                .iter()
-                .map(|a| a.to_string_lossy())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let argv = crate::ports::argv(p).join(" ");
 
             let name = if argv.contains("KotlinCompileDaemon") {
                 "Kotlin compile daemon"
@@ -157,7 +152,7 @@ fn jvm_daemons() -> Vec<Runtime> {
 
             let pid = p.pid().as_u32();
             Some(Runtime {
-                id: format!("jvm:{pid}"),
+                id: format!("jvm:{pid}:{}", p.start_time()),
                 kind: "JVM".into(),
                 name: name.into(),
                 meta: format!("{} MB · pid {pid}", p.memory() / 1_048_576),
@@ -171,7 +166,7 @@ fn jvm_daemons() -> Vec<Runtime> {
 
 // ——— Commands ——————————————————————————————————————————————
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_runtimes() -> Vec<Runtime> {
     let mut all = ollama();
     all.extend(jvm_daemons());
@@ -180,7 +175,7 @@ pub fn list_runtimes() -> Vec<Runtime> {
     all
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn runtime_action(id: String, action: String) -> Result<(), String> {
     let (provider, native) = id
         .split_once(':')
@@ -201,8 +196,11 @@ pub fn runtime_action(id: String, action: String) -> Result<(), String> {
     match (provider, action.as_str()) {
         ("ollama", "stop") => run(ollama_bin(), &["stop", native]),
         ("jvm", "stop") => {
-            let pid = native.parse().map_err(|_| format!("bad pid: {native}"))?;
-            crate::ports::kill_process(pid)
+            let (pid, started_at) = native
+                .split_once(':')
+                .and_then(|(pid, at)| Some((pid.parse().ok()?, at.parse().ok()?)))
+                .ok_or_else(|| format!("bad pid: {native}"))?;
+            crate::ports::kill_process(crate::ports::Target { pid, started_at })
         }
         _ => Err(format!("{provider} cannot {action}")),
     }
