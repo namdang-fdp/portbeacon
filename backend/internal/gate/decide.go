@@ -13,7 +13,8 @@ type Job struct {
 	LoadsDisk bool      `json:"loadsDisk"`
 	Came      time.Time `json:"came"`
 	Started   time.Time `json:"started,omitzero"`
-	Until     time.Time `json:"until,omitzero"` // keeps its place after the command ended
+	Stays     bool      `json:"stays"`          // keeps its place for a while after the command ended
+	Until     time.Time `json:"until,omitzero"` // and this long
 	Serving   bool      `json:"serving"`        // has listened on a port for a while
 	RunNow    bool      `json:"runNow"`
 	Cancelled bool      `json:"cancelled"`

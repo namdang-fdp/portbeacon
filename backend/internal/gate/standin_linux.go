@@ -101,15 +101,13 @@ func wait(name string, args []string) (cancelled bool) {
 	job := Job{
 		Agent: agent(), Folder: folder, Name: label, Came: time.Now(),
 		Record: hash(common, label), Argument: hash(append([]string{inside}, args...)...),
-	}
-	expected := readHistory(home, job.Record).guess(job.Argument, machine.RAM)
-	job.Needs, job.Known, job.LoadsDisk = expected.needs, expected.known, expected.disk
-	seen := watched{
-		PID: os.Getpid(), Home: home, Queue: queueFolder(), Job: job, Began: time.Now(),
 		Stays: label == "docker compose up" && slices.ContainsFunc(args, func(arg string) bool {
 			return arg == "-d" || arg == "--detach" || arg == "--wait"
 		}),
 	}
+	expected := readHistory(home, job.Record).guess(job.Argument, machine.RAM)
+	job.Needs, job.Known, job.LoadsDisk = expected.needs, expected.known, expected.disk
+	seen := watched{PID: os.Getpid(), Home: home, Queue: queueFolder(), Job: job, Began: time.Now()}
 	q, err := openQueue(seen.Queue, home)
 	if err != nil {
 		return false

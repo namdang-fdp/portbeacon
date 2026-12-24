@@ -23,9 +23,9 @@ type watched struct {
 	Queue string    `json:"queue"`
 	Job   Job       `json:"job"`
 	Began time.Time `json:"began"`
-	Stays bool      `json:"stays"`
 }
 
+// The containers fill their memory after "docker compose up" has returned.
 const settle = time.Minute
 
 // watch follows the command until it ends, notes what it uses and gives its place
@@ -94,18 +94,15 @@ func watch(raw string) error {
 			continue
 		}
 		next = time.Now().Add(time.Second)
-		if err := sample(tree(w.PID), time.Since(w.Began).Seconds()); err != nil && queued {
+		if err := sample(tree(w.PID), time.Since(w.Began).Seconds()); err != nil && queued && startOf(w.PID) == began {
 			return err // the job was cleared away
 		}
 	}
 	measured.Seconds = max(time.Since(w.Began).Seconds(), 0.001)
-	if w.Stays && queued {
-		// The containers fill their memory after the command has returned.
-		until, seconds := time.Now().Add(settle), measured.Seconds
-		if err := q.update(w.Job.Number, func(j *Job) error { j.Until = until; return nil }); err != nil {
-			return err
-		}
-		for time.Now().Before(until.Add(-time.Second)) {
+	if w.Job.Stays && queued {
+		seconds := measured.Seconds
+		// A little shorter, so that nobody clears the job away before this ends.
+		for until := time.Now().Add(settle - 3*time.Second); time.Now().Before(until); {
 			time.Sleep(time.Second)
 			if err := sample(nil, seconds); err != nil {
 				return err
@@ -113,10 +110,13 @@ func watch(raw string) error {
 		}
 	}
 	return q.locked(func() error {
+		noted := w.Job.Measured.Seconds > 0
 		w.Job.Measured = measured
 		if queued {
 			q.log(w.Job, "ends", "", readNow())
-			_ = os.Remove(q.path(w.Job.Number))
+			if os.Remove(q.path(w.Job.Number)) != nil && noted {
+				return nil // someone else cleared it away, and noted what it held
+			}
 		}
 		return w.Job.remember(w.Home)
 	})

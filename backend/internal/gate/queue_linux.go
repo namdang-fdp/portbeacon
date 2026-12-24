@@ -141,6 +141,11 @@ func (q *queue) jobs(now time.Time) []Job {
 		alive := inUse(path)
 		if !j.Until.IsZero() {
 			alive = now.Before(j.Until)
+		} else if info, err := os.Stat(path); err == nil && !alive && j.Stays && !j.Started.IsZero() {
+			// Not left to the watcher, which may notice the end later than this or
+			// have ended itself. It last wrote here about when the command ended.
+			j.Until = info.ModTime().Add(settle)
+			alive = now.Before(j.Until) && q.save(j) == nil
 		}
 		if alive {
 			if info, err := os.Stat(path); readable && err == nil && (!j.Started.IsZero() || now.Sub(info.ModTime()) < silent) {

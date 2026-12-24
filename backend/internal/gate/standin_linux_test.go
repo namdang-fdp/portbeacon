@@ -72,11 +72,16 @@ func newBench(t *testing.T, l Limits) *bench {
 		t.Fatal(err)
 	}
 	b.queue = q
-	// A watcher still writes what it measured after its command has ended.
-	t.Cleanup(func() {
-		b.until("the watchers have ended", func() bool { return exec.Command("pgrep", "-f", "gate watching .*"+root).Run() != nil })
-	})
+	t.Cleanup(b.measured)
 	return b
+}
+
+// measured waits for the watchers, which still write after their command has ended.
+func (b *bench) measured() {
+	b.t.Helper()
+	b.until("the watchers have ended", func() bool {
+		return exec.Command("pgrep", "-f", "gate watching .*"+filepath.Dir(b.home)).Run() != nil
+	})
 }
 
 func (b *bench) npm(does string, args ...string) *exec.Cmd {
@@ -126,6 +131,7 @@ func TestTheCommandIsTheRealOne(t *testing.T) {
 		t.Errorf("%q %q %v", stdout.String(), stderr.String(), err)
 	}
 	b.until("the place is given back", func() bool { return len(b.jobs()) == 0 })
+	b.measured()
 	h := readHistory(b.home, recordOf(b))
 	if len(h.All) != 1 || h.All[0].Seconds <= 0 || h.Name != "npm test" {
 		t.Errorf("it learned %+v", h)
@@ -142,6 +148,38 @@ func recordOf(b *bench) string {
 		return ""
 	}
 	return strings.TrimSuffix(filepath.Base(paths[0]), ".json")
+}
+
+// Whoever waits looks at the queue all the time, also right after a command ended
+// and before its watcher has noticed.
+func TestSomeoneWaitsWhenACommandEnds(t *testing.T) {
+	b := newBench(t, oneAtATime)
+	if err := b.npm("sleep 1.2").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if jobs := b.jobs(); len(jobs) != 0 {
+		t.Errorf("still there: %+v", jobs)
+	}
+	b.measured()
+	if h := readHistory(b.home, recordOf(b)); len(h.All) != 1 {
+		t.Errorf("one run was noted as %+v", h.All)
+	}
+
+	// The containers are only starting when this one returns.
+	write(t, filepath.Join(b.fakes, "docker"), "#!/bin/sh\n", 0o755)
+	up := exec.Command(filepath.Join(b.home, "bin", "docker"), "compose", "up", "-d")
+	up.Env, up.Dir = b.environ, b.fakes
+	if err := up.Run(); err != nil {
+		t.Fatal(err)
+	}
+	for range 50 {
+		jobs := b.jobs()
+		if len(jobs) != 1 {
+			t.Fatalf("it lost its place: %+v", jobs)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = os.Remove(b.queue.path(b.jobs()[0].Number)) // or its watcher stays a minute
 }
 
 func TestKillingTheCommandFreesThePlace(t *testing.T) {
@@ -323,19 +361,24 @@ func TestTheQueueForgetsWhatIsGone(t *testing.T) {
 	_, waited := enter(Job{Name: "waited"})
 	_, ran := enter(Job{Name: "ran", Record: "sandboxed", Started: now, Measured: run{Seconds: 3, Peak: 7}})
 	_, settles := enter(Job{Name: "settles", Started: now, Until: now.Add(time.Minute)})
+	// Codex's sandbox ends the watcher of this one, now and long ago.
+	_, up := enter(Job{Name: "up", Started: now, Stays: true})
+	longAgo, old := enter(Job{Name: "old", Started: now, Stays: true})
 	silentOne, alive := enter(Job{Name: "silent"})
 	defer func() { _ = alive.Close() }()
-	if got := b.jobs(); len(got) != 4 || got[0].Number >= got[1].Number {
+	if got := b.jobs(); len(got) != 6 || got[0].Number >= got[1].Number {
 		t.Fatalf("%+v", got)
 	}
-	for _, file := range []*os.File{waited, ran, settles} {
+	for _, file := range []*os.File{waited, ran, settles, up, old} {
 		_ = file.Close()
 	}
 	past := now.Add(-time.Minute)
-	if err := os.Chtimes(b.queue.path(silentOne.Number), past, past); err != nil {
-		t.Fatal(err)
+	for _, j := range []Job{silentOne, longAgo} {
+		if err := os.Chtimes(b.queue.path(j.Number), past, past); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := b.jobs(); len(got) != 1 || got[0].Name != "settles" {
+	if got := b.jobs(); len(got) != 2 || got[0].Name != "settles" || got[1].Name != "up" {
 		t.Errorf("%+v", got)
 	}
 	if h := readHistory(b.home, "sandboxed"); len(h.All) != 1 || h.All[0].Peak != 7 {
