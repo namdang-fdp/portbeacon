@@ -1,6 +1,6 @@
 # Projects screen and a queue for heavy commands
 
-Status: waiting for approval. Nothing here is built yet.
+Status: approved on 2026-12-24. The [plan](../plans/2026-12-24-queue-and-projects.md) lists what was decided afterwards.
 
 ## Why
 
