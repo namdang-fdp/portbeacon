@@ -7,26 +7,26 @@
 
 <p align="center">
   <a href="https://github.com/namdang-fdp/portbeacon/actions/workflows/ci.yml"><img src="https://github.com/namdang-fdp/portbeacon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/namdang-fdp/portbeacon/actions/workflows/audit.yml"><img src="https://github.com/namdang-fdp/portbeacon/actions/workflows/audit.yml/badge.svg" alt="Audit"></a>
+  <a href="https://github.com/namdang-fdp/portbeacon/releases/latest"><img src="https://img.shields.io/github/v/release/namdang-fdp/portbeacon" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://tauri.app"><img src="https://img.shields.io/badge/built%20with-Tauri%202-24C8DB.svg" alt="Built with Tauri 2"></a>
   <a href="#install"><img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg" alt="Platforms"></a>
-  <a href="#languages"><img src="https://img.shields.io/badge/languages-28-informational.svg" alt="Languages"></a>
 </p>
 
 <p align="center">
-  <img src="docs/ports-light.jpeg" alt="The Ports tab: the Devices / AI tools strip, the system gauges, and every listening port with the process and project behind it" width="900">
+  <img src="docs/portbeacon.png" alt="The Listening ports view: every port with its bind address, process, directory, PID and memory, beside the host's CPU and memory" width="900">
 </p>
 
-**PortBeacon is a cross-platform desktop app that shows every
-listening port on your computer, which process owns it, and which project that
-process was started from — and lets you kill it in one click.** It runs from
-the menu bar / system tray on macOS, Linux and Windows, and also manages the
-Android emulators, iOS simulators, Docker containers and build daemons that
-opened half of those ports in the first place.
+**PortBeacon is a desktop app that shows every listening TCP port on your
+computer, which process owns it and which directory that process was started
+from, and lets you stop it.** It also manages the Android emulators, iOS
+simulators and Docker containers that opened some of those ports. It runs on
+macOS, Linux and Windows.
 
 It is a graphical answer to `lsof -i :3000`, `netstat -ano` and
-`EADDRINUSE: address already in use` — with a confirmation dialog that names
-exactly what is about to die.
+`EADDRINUSE: address already in use`, with a confirmation that names exactly
+what is about to stop.
 
 ---
 
@@ -36,9 +36,7 @@ exactly what is about to die.
 - [What it does](#what-it-does)
 - [Install](#install)
 - [Common tasks](#common-tasks)
-- [How it compares](#how-it-compares-to-lsof-netstat-and-activity-monitor)
 - [FAQ](#faq)
-- [Languages](#languages)
 - [Build from source](#build-from-source)
 - [How it works](#how-it-works)
 - [Contributing](#contributing)
@@ -51,99 +49,54 @@ four terminals open.
 
 The usual path is `lsof -i :3000`, squint at a PID, `kill -9` it, discover the
 real server was a *child* of the thing you killed and is still holding the
-port. PortBeacon collapses that into: open the menu bar, read the row that says
-`:3000 · node · ~/dev/shop`, click **Kill**. Its children go with it.
-
-Then multiply that by the six stray `node`, `python` and JVM processes still
-running from yesterday.
+port. In PortBeacon you filter for `3000`, read which project it is, and stop
+the process together with everything it started.
 
 ## What it does
 
-- **Lists every listening port**, grouped by process family. `emulator` and the
-  `qemu` it spawned are one row, not two, and killing the row takes the whole
-  tree down — no orphaned server left holding the port.
-- **Says who owns it.** The `.app` bundle, the AVD, or the project directory a
-  process was started from. `~/dev/shop` beats a bare `node`.
-
-  <img src="docs/ports-dark.jpeg" alt="The same window in dark mode: each port named by its owner — the project an adb was started in, postgres's data directory, an IDE helper" width="900">
-
-- **Fast Kill.** One click clears every stray `node`, `python`, JVM, .NET, Go,
-  Ruby, PHP, Rust or Dart process, with a confirmation that names each one.
-- **Guardrails before anything dies.** Databases (`postgres`, `mysqld`,
-  `mongod`, `redis`), editors and IDEs, OS services and container hosts each
-  carry an explicit warning into the confirmation. Nothing is ever killed
-  silently.
-- **Elevation when the OS refuses.** Retries under `sudo` / UAC / polkit, and
-  says which one is about to ask.
-- **Port history.** What opened, what closed, and when a *different* process
-  took a port over — recorded while the window is closed.
-
-  <img src="docs/history.png" alt="The History tab: ports opening and closing over time, filterable by event" width="900">
-
-- **Docker.** Search containers, browse Compose groups, and start, stop,
-  restart or remove containers. Open a container to see live logs, published
-  ports and resource usage.
-- **Devices and runtimes.** Manage Android emulators, iOS simulators, Ollama
-  models and JVM build daemons.
-- **Names the AI tools behind the ports.** Ollama, llama.cpp, LM Studio, vLLM,
-  ComfyUI, Stable Diffusion WebUI, an MCP server, Claude, Codex, Antigravity,
-  Cursor, Copilot — each listening process carries its tool's name. Read off
-  argv, the project directory or a port the tool always binds; never by reading
-  a process's memory, and never a guess.
-- **An AI tools panel for the ones with no port at all.** Coding agents hold an
-  outbound connection and fork `git`, `rg` and compilers — nothing listens, so
-  nothing shows in a port list. This panel lists one row per tool: agent or
-  local model, how many processes, how much memory, and the ports if there are
-  any. Open a row to see every process behind it; stop it and they all go, with
-  a warning first if an agent is mid-task. It shares a tab strip with Devices,
-  and the tab you are not looking at is never scanned.
-
-  <img src="docs/ports-dark-ai-tools.jpeg" alt="The AI tools tab: Claude, Antigravity, Cursor, Codex and Copilot, each with its process count, memory and a Stop button, above the listening ports" width="900">
-- **Model weights.** The `.gguf` / `.safetensors` / `.onnx` files a process
-  holds open, in its detail panel — what explains an 18 GB `python`.
-- **Live device logs.** `simctl log stream` and `adb logcat`, filtered,
-  copyable, exportable.
-- **Export.** JSON or CSV snapshot of what is listening, to `~/Downloads`.
-- **28 languages, right-to-left included** — see [Languages](#languages).
-- **Start at login**, toggled from the toolbar.
-- **No telemetry, no account, no network calls.** It reads your machine and
-  that is all.
-
-### The window is optional
-
-PortBeacon lives in the menu bar. The load readout, the listening ports grouped
-into families, and the devices are all reachable — and killable — without
-opening anything.
-
-<p align="center">
-  <img src="docs/tray.jpeg" alt="The menu bar menu: a one-line CPU, GPU, RAM and disk readout above the ports and devices submenus" width="420">
-</p>
-
-### Everything can be switched off
-
-A gauge that is off is never measured: GPU off means no probe on the scan tick
-and no `nvidia-smi` sampler. Toggle Devices and its tray submenu to disable
-emulator and simulator discovery.
-
-<p align="center">
-  <img src="docs/settings.png" alt="The Settings tab: switches for every panel, column, gauge and menu bar element" width="900">
-</p>
+- **Lists every listening port** with its bind address, process, working
+  directory, PID and memory. Filter by any of them, save filters you reuse, and
+  group rows by process family.
+- **Stops one process or its whole family.** The parent goes first, so a
+  supervisor cannot restart the server you just stopped.
+- **Fast Kill.** Stop every listening Node.js, Python, JVM, .NET, Go, Ruby, PHP,
+  Rust or Dart process at once, after a list that names each one.
+- **Marks the risky ones.** Databases, editors, container hosts, AI tools and
+  system services are labelled in that list. A process is identified by PID
+  *and* start time, so a reused PID is never stopped by mistake.
+- **Port activity.** What opened, what closed, and when a different program took
+  a port over, for as long as the app has been running.
+- **System.** Recent CPU, memory and home volume use.
+- **Docker.** Containers on the local Docker socket, grouped by Compose project:
+  start, stop, restart, and follow their logs.
+- **Devices.** Start, stop, restart and reset Android emulators and iOS
+  simulators, and read their logs.
+- **Local tools.** Running AI tools such as Claude, Codex, Ollama and llama.cpp,
+  Ollama models you can unload, and JVM build daemons.
+- **Export** the port list as CSV or JSON to your Downloads folder.
+- **Light and dark themes**, and start at login.
+- **No telemetry and no account.** It reads your machine, and that is all.
 
 ## Install
 
-Build PortBeacon from source or check
-[**Releases**](https://github.com/namdang-fdp/portbeacon/releases) for installers.
+Download an installer from the
+[**latest release**](https://github.com/namdang-fdp/portbeacon/releases/latest).
 
 | Platform | File | Notes |
 |---|---|---|
-| macOS 10.13+ (Apple silicon & Intel) | `.dmg` | Unsigned — see below |
+| macOS 13+ (Apple silicon & Intel) | `.dmg` | Unsigned — see below |
 | Windows 10 / 11 | `.msi` or `-setup.exe` | Unsigned — see below |
-| Linux | `.deb`, `.rpm`, `.AppImage` | needs `lsof` |
+| Linux | `.deb`, `.rpm`, `.AppImage` | x86-64 |
 
 The builds are not code-signed: signing certificates cost money per year and
 this app takes none. Release installers are built by
 [`release.yml`](.github/workflows/release.yml) from the tag you can read, so
-you can also just [build it yourself](#build-from-source).
+you can also just [build it yourself](#build-from-source). Each one carries a
+build provenance attestation:
+
+```bash
+gh attestation verify <file> --repo namdang-fdp/portbeacon
+```
 
 **macOS.** Gatekeeper will refuse the first launch. On macOS 15 (Sequoia) and
 later, open it once, then go to **System Settings → Privacy & Security** and
@@ -157,18 +110,15 @@ xattr -dr com.apple.quarantine /Applications/PortBeacon.app
 **Windows.** SmartScreen shows "Windows protected your PC" — click
 **More info → Run anyway**.
 
-**Linux.** `.deb` and `.rpm` pull in `lsof` themselves. The `.AppImage` cannot
-declare dependencies, so install `lsof` first (`apt install lsof`,
-`dnf install lsof`, `pacman -S lsof`) — without it the port list stays empty.
-
-Prefer to build it? See [Build from source](#build-from-source).
+**Linux.** The builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12,
+Fedora 36). To run the `.AppImage`, make it executable first.
 
 ## Common tasks
 
 ### Find out what is running on port 3000
 
-Open PortBeacon, type `3000` in the filter. The row shows the port, the process
-name, the directory it was launched from, its memory, and its PID.
+Open PortBeacon and type `3000` in the filter. The row shows the process, the
+directory it was started from, its memory and its PID.
 
 The terminal equivalents, for reference:
 
@@ -180,45 +130,22 @@ lsof -nP -iTCP:3000 -sTCP:LISTEN
 netstat -ano | findstr :3000
 ```
 
-### Kill the process using a port
+### Stop the process using a port
 
-Click **Kill** on the row. PortBeacon also kills whatever that process spawned,
-which is the part `kill -9 <pid>` gets wrong — killing a `npm run dev` or
-`dotnet watch` on its own leaves the real server running and orphaned, still
+Open the row with **Inspect**, then **Stop family…** to stop the process and
+everything it started, or **Stop process…** for that one alone. Stopping only
+`npm run dev` or `dotnet watch` can leave the real server running and still
 holding the port.
 
-### Kill every Node.js (or Python, or JVM) process at once
+### Stop every Node.js (or Python, or JVM) process at once
 
-A Node project shows up as `node`, `vite`, `esbuild`, `next-server` and
-`nodemon` all at once, so grouping by executable name never gathers it. Fast
-Kill has a **Node.js** chip that sweeps all of them, and the confirmation
-lists every PID first.
-
-### Free a port without opening the window
-
-The menu-bar / tray menu lists the ports on its own. Click one, it dies.
+**Fast Kill…** on the Listening ports view. Choose a runtime, read the list,
+confirm.
 
 ### Stop an Android emulator or iOS simulator
 
-The Devices panel, or the tray menu. Restart keeps the data; Wipe / Erase does
-not, and says so before you agree.
-
-## How it compares to lsof, netstat and Activity Monitor
-
-| | PortBeacon | `lsof` / `netstat` | Activity Monitor / Task Manager |
-|---|---|---|---|
-| Shows listening ports | yes | yes | Windows: partly; macOS: no |
-| Says which *project* a process belongs to | yes | no | no |
-| Kills child processes too | yes | no | no |
-| Warns before killing a database or your editor | yes | no | no |
-| Groups a process tree into one row | yes | no | partly |
-| Records port takeovers over time | yes | no | no |
-| Manages emulators / containers | yes | no | no |
-| Works without a terminal | yes | no | yes |
-| Cross-platform, one interface | yes | different flags per OS | no |
-
-PortBeacon does not replace `lsof` for scripting. It replaces the twelve seconds
-of squinting between "something is on the port" and "it is gone".
+The **Devices** view. Restart keeps the data. Reset erases it, and says so
+before you agree.
 
 ## FAQ
 
@@ -228,103 +155,32 @@ Yes. MIT licensed, no paid tier, no account.
 
 ### Does it send anything over the network?
 
-No. There is no telemetry, no update ping, no analytics. It reads local
+No. There is no telemetry, no update check and no analytics. It reads local
 process and socket state and writes only when you export a file.
-
-### Which operating systems does it support?
-
-macOS, Linux and Windows, from one codebase. macOS is the daily driver; Linux
-and Windows are compiled and tested in CI.
 
 ### Do I need sudo or admin rights?
 
-Not for your own processes. When the OS refuses — a process owned by another
-user — PortBeacon offers to retry with elevation and tells you which prompt is
-about to appear.
+Not for your own processes. PortBeacon does not ask for elevation, so a process
+owned by another user shows up without its details and cannot be stopped here.
 
-### Is it safe to kill a process from here?
+### Is it safe to stop a process from here?
 
-For dev servers, yes: that is what it is for. Databases, editors, OS services
-and container hosts carry an explicit warning into the confirmation, and every
-destructive action lists exactly what it will affect before you agree. Nothing
-happens without a click.
+For dev servers, yes: that is what it is for. Processes are force stopped, so
+anything unsaved in them is lost. Nothing is stopped without a confirmation.
 
-### Why did it kill more processes than I selected?
+### Does it work with Docker, WSL or Podman?
 
-Because the one you selected spawned them. A `npm run dev` supervises the real
-server; killing the supervisor alone leaves the port occupied. The
-confirmation says "Processes they started are killed too."
-
-### What is a "family" in the port list?
-
-A process and its listening descendants, collapsed into one row — `emulator`
-plus the `qemu` it spawned, or `adb` plus its server. Sorting by **Group**
-orders by how many processes belong together.
-
-### Does it work with Docker, WSL, or Podman?
-
-Select **Docker** in the sidebar to manage containers on the current Docker
-context. For a local context, published TCP ports link to the container from
-**Ports**, including ports forwarded by Docker's NAT or a proxy that the
-process scanner cannot read. Podman and Colima are recognised as container
-hosts for kill warnings. WSL ports forwarded to Windows appear in **Ports**.
-
-### How is this different from the `kill-port` npm package?
-
-`kill-port` frees a port you already know about, from a script. PortBeacon is for
-the moment you do not know what is on the port, do not know what killing it
-will take down, and would rather see it than guess.
+The **Docker** view uses the current Docker context when that is a local socket.
+Remote contexts are refused. Podman has no view of its own.
 
 ### Does it run in the background?
 
-It lives in the menu bar / system tray. Closing the window keeps it running;
-the scanner keeps recording history. Quit from the tray menu to stop it.
-
-### How much does it cost to run?
-
-The window, tray and history share one port scan every five seconds. Device
-enumeration runs on a 30-second timer. While **Docker** or **Ports** is visible,
-Docker lifecycle events refresh the container list. Container logs and stats
-run while their detail tabs are open.
-
-## Languages
-
-English · العربية · አማርኛ · বাংলা · Deutsch · Español · فارسی · Filipino ·
-Hausa · עברית · हिन्दी · Bahasa Indonesia · Қазақша · Кыргызча ·
-Bahasa Melayu · Nederlands · Português (Brasil) · Русский · Kiswahili · ไทย ·
-Türkmençe · Türkçe · اردو · Oʻzbekcha · Tiếng Việt · Yorùbá · 中文 · isiZulu
-
-Arabic, Hebrew, Persian and Urdu mirror the entire layout. The app picks your
-system language on first run and remembers what you choose after that.
-
-### Adding a language
-
-One file per language in `src/locales/`, plus a row in `src/locales/index.ts`:
-
-```bash
-cp src/locales/en.ts src/locales/xx.ts   # then translate the values
-```
-
-Set `rtl: true` in the registry row for a right-to-left language; the layout
-mirrors itself from there, because the stylesheet uses logical properties
-rather than `left` and `right`.
-
-The thirteen strings in the menu-bar menu live separately in
-`src-tauri/src/i18n.rs` — the tray is native and cannot read the webview's
-table. `npm run check` verifies that no locale has a typo'd key or a dropped
-`{placeholder}`, and `cargo test` that no tray table is missing a string.
-
-Missing keys fall back to English, so a partial translation still ships a
-working app. Translation fixes are the easiest contribution to make here.
+While the window is hidden, yes: use **Hide PortBeacon** in the tray menu.
+Closing the window quits the app.
 
 ## Build from source
 
-The Go and JavaScript rewrite has a separate preview profile. Run
-`npm run go:dev` to open it in Tauri. Go is required to build the sidecar.
-See the [preview review notes](tasks/review-go-preview.md) for platform checks
-and feature gaps.
-
-Prerequisites: [Rust](https://rustup.rs), Node 24+, and the
+Prerequisites: [Rust](https://rustup.rs), [Go](https://go.dev/dl/) 1.25+, Node 24+, and the
 [Tauri system dependencies](https://tauri.app/start/prerequisites/) for your
 platform.
 
@@ -344,40 +200,22 @@ npm run tauri dev          # the real app
 npm run tauri build        # a bundle in src-tauri/target/release/bundle
 ```
 
-Tests and checks:
-
-```bash
-cd src-tauri && cargo test
-```
-
-```bash
-npm run check
-```
-
-`npm run dev` renders the UI in Chromium alone — fast for styling, but it is
-not the engine the app ships on. Verify anything behavioural in
-`npm run tauri dev`.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the tests and checks.
 
 ## How it works
 
-**One poller, in Rust.** `watch.rs` scans every five seconds, diffs the
-snapshot, records history and emits `ports-changed`; the window and the tray
-both read its cache instead of scanning for themselves. That single `System`
-instance is also what makes the CPU percentages real — sysinfo needs two
-samples of the same instance to compare.
+A small [Tauri 2](https://tauri.app) shell in Rust opens a native webview and
+starts `portbeacon-core`, a Go process that does the work. They talk over the
+core's standard input and output, so PortBeacon opens no port of its own. The
+core scans every few seconds, keeps the history, and calls `docker`, `adb`,
+`emulator`, `xcrun` and `ollama` when they are installed. The window is React.
 
-Ports come from `lsof` on macOS and Linux and `netstat` on Windows, joined
-with process metadata from [sysinfo](https://crates.io/crates/sysinfo). The UI
-is React 19 + TypeScript in a [Tauri 2](https://tauri.app) webview — a native
-WebView rather than a bundled Chromium, so the whole app is a few tens of
-megabytes rather than a few hundred.
-
-Everything else is in [CLAUDE.md](CLAUDE.md): the layout, the decisions worth
-not re-litigating, and the traps that cost real debugging time.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) maps the code. The repository also
+holds the earlier Rust and TypeScript app, which is not released.
 
 ## Contributing
 
-Issues, translations and small focused pull requests are welcome — see
+Issues and small focused pull requests are welcome — see
 [CONTRIBUTING.md](CONTRIBUTING.md). By participating you agree to the
 [Code of Conduct](CODE_OF_CONDUCT.md). Security reports go through
 [SECURITY.md](SECURITY.md), privately.
@@ -386,15 +224,4 @@ Issues, translations and small focused pull requests are welcome — see
 
 PortBeacon is based on [portiye](https://github.com/mustafasavul/portiye) by
 Mustafa Savul. The upstream copyright notice and full [MIT license](LICENSE)
-are included in the source and app bundles.
-
----
-
-<sub>PortBeacon is a port manager, port monitor and process killer for developers
-— an open-source GUI alternative to `lsof -i`, `netstat -ano`, `ss -ltnp`,
-`fuser -k`, `kill -9` and `npx kill-port`. It answers "what is running on port
-3000", "how do I fix EADDRINUSE / address already in use", "which process is
-using this port on macOS, Windows or Linux", and "how do I kill a stuck dev
-server and its children". Menu bar app · system tray app · Tauri · Rust ·
-React · macOS · Linux · Windows · Android emulator manager · iOS simulator
-manager · Docker container manager.</sub>
+are included in the source and app bundles. See [NOTICE](NOTICE).

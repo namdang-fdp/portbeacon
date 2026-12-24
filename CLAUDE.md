@@ -1,19 +1,23 @@
 # PortBeacon
 
-Tauri 2 + React 19 + TypeScript desktop app for developers: manage listening
-ports, the processes behind them, and the emulators / simulators / containers
-on the machine. Lives in the menu bar; the window is optional.
+Desktop app for developers: listening ports, the processes behind them, and the
+emulators, simulators and containers on the machine. macOS, Linux and Windows.
 
-macOS is the daily driver, but every code path is written for macOS, Linux and
-Windows.
+Two apps live here. **PortBeacon**, the default and the released one, is a Go
+core (`backend/`) behind a thin Tauri shell, with a React JSX window
+(`src/workbench/`). **Legacy**, behind the `legacy` Cargo feature, is the
+Rust + TypeScript app it replaced: kept to compare against, tested in CI, never
+released. New work goes into the Go app.
 
 ## Run it
 
 ```bash
-npm run tauri dev          # the real app (WKWebView on macOS)
-npm run build              # tsc + vite
-cd src-tauri && cargo test # 43 tests (41 on Windows — two need a unix fixture)
-npm run check              # locale keys, placeholders, version triple
+npm run tauri dev                          # PortBeacon; builds the Go core first
+go -C backend test -race ./...
+cd backend && gofmt -l . && golangci-lint run
+npm run build && npm run check             # tsc + vite; version, locales, risk rules
+npm run legacy:dev                         # the old app
+cd src-tauri && cargo test --features legacy
 ```
 
 Vite alone (`npm run dev`) renders in Chromium — useful for fast UI work, but
@@ -23,7 +27,31 @@ Vite alone (`npm run dev`) renders in Chromium — useful for fast UI work, but
 
 ## Layout
 
-### Rust — `src-tauri/src/`
+### PortBeacon
+
+| Path | Owns |
+|---|---|
+| `backend/cmd/portbeacon` | JSON lines over stdin/stdout, one goroutine per request |
+| `backend/internal/service` | The poller, snapshot, history, and the `Call` switch |
+| `backend/internal/ports` | Listeners, families, stop, Fast Kill candidates, export |
+| `backend/internal/{docker,devices,tools,host,logs}` | One integration each |
+| `src-tauri/src/bridge.rs` | Starts the core, matches replies to requests, method allow list |
+| `src-tauri/src/workbench_tray.rs` | Show / Hide / Quit |
+| `src/workbench/` | The window. English only |
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the protocol. Rules that hold:
+
+- A process is always PID **and** start time. Never stop by bare PID.
+- A family is stopped parent first, or a supervisor restarts the child.
+- Node calls its main thread `MainThread` and Linux reports that as the process
+  name. Use `ports.Name`, never `NameWithContext`.
+- Never `CombinedOutput` on something that gets parsed: tools warn on stderr.
+- The same program back on its own port is a restart, not a takeover.
+
+**Everything below is about the legacy app** unless it names Go. The reasoning
+carries over; the file names do not.
+
+### Legacy Rust — `src-tauri/src/`
 
 | File | Owns |
 |---|---|
@@ -33,12 +61,13 @@ Vite alone (`npm run dev`) renders in Chromium — useful for fast UI work, but
 | `runtimes.rs` | Docker / Ollama / JVM daemons — same row shape as devices |
 | `avd.rs`, `sim.rs` | Android emulators, iOS simulators |
 | `procinfo.rs` | One process in depth (CPU, tree, lsof). On demand only |
+| `docker.rs` | Containers, stats, and the event and log streams |
 | `logs.rs` | Device log streaming, one stream at a time |
 | `export.rs` | JSON/CSV snapshot to `~/Downloads` |
 | `tray.rs` | Menu-bar menu: a one-line load readout, ports + devices, actionable without the window |
 | `i18n.rs` | The tray's thirteen strings in 28 languages. `set_locale` is pushed by the window |
 
-### Frontend — `src/`
+### Legacy frontend — `src/`
 
 `App.tsx` orchestrates; panels live in `components/`. `types.ts` holds shared
 shapes. `risk.ts` classifies dangerous kill targets, `runtime.ts` maps process
@@ -46,8 +75,8 @@ names to language runtimes. `Confirm.tsx` is the confirmation dialog — **use i
 never `window.confirm`**. `i18n.tsx` is the provider; the strings live one
 file per language in `locales/`, listed only in `locales/index.ts`.
 
-Three views (tabs): Ports · History · Device Logs — the last only on a machine
-that has a simulator or emulator to stream.
+Views sit in a sidebar; Dashboard opens first, and Device Logs shows only on a
+machine that has a simulator or emulator to stream.
 
 ---
 
@@ -91,6 +120,9 @@ process unrolled the menu past the bottom of the screen on any machine with a
 few dev servers up. Ports and devices each live in a submenu; ports group into
 the same families the window shows, and a family with more than one process
 gets a nested submenu with a *Kill all* entry. Truncates at 30 families.
+
+**A tray kill asks in the window.** The menu sends the PIDs over `tray-kill` and
+`App.tsx` puts them through `killMany`, so it carries the same warnings.
 
 **i18n is a dict and one `t()`**, not i18next. `src/locales/` for the window
 (one file per language, registry in `index.ts`), `src-tauri/src/i18n.rs` for

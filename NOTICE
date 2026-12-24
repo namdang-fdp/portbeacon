@@ -1,0 +1,10 @@
+PortBeacon
+Copyright 2026 Đặng Phương Nam
+
+This product is based on portiye (https://github.com/mustafasavul/portiye),
+Copyright (c) 2026 Mustafa Savul, licensed under the MIT License. The original
+copyright notice and the full license text are in LICENSE.
+
+The app bundles the Inter and JetBrains Mono typefaces through the
+@fontsource-variable packages, each licensed under the SIL Open Font License
+1.1.

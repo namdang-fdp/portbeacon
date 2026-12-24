@@ -4,6 +4,39 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.0.0]
+
+The first PortBeacon release. PortBeacon is based on
+[portiye](https://github.com/mustafasavul/portiye) 0.6.0 by Mustafa Savul, with
+a new name, icon, app identifier and interface, and a core rewritten in Go.
+Versions 0.6.0 and earlier below were released as portiye.
+
+### Added
+
+- **Listening ports** with bind address, process, working directory, PID and
+  memory. Filter them, save filters, group by process family, export CSV or JSON.
+- **Stop a process or its family, or Fast Kill a runtime**, after a list that
+  names every target and marks databases, editors, container hosts, AI tools and
+  system services. A target is matched by PID and start time, so a reused PID is
+  never stopped.
+- **Port activity**: ports opening, closing, and being taken over by a different
+  program.
+- **System**: recent CPU, memory and home volume use.
+- **Docker**: containers by Compose project, with start, stop, restart and logs.
+- **Devices**: Android emulators and iOS simulators, with start, stop, restart,
+  reset and logs.
+- **Local tools**: running AI tools, Ollama models and JVM build daemons.
+- Light and dark themes, start at login, and a tray menu.
+- Installers carry a build provenance attestation.
+
+### Not carried over from portiye 0.6.0
+
+- The interface is in English only.
+- No retry with administrator rights, GPU gauges, or killing from the tray menu.
+- Closing the window quits the app. Hide it from the tray menu to keep it running.
+
 ## [0.6.0]
 
 ### Added
