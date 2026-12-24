@@ -11,6 +11,7 @@ import (
 
 	"github.com/namdang-fdp/portbeacon/backend/internal/devices"
 	"github.com/namdang-fdp/portbeacon/backend/internal/docker"
+	"github.com/namdang-fdp/portbeacon/backend/internal/gate"
 	"github.com/namdang-fdp/portbeacon/backend/internal/host"
 	"github.com/namdang-fdp/portbeacon/backend/internal/logs"
 	"github.com/namdang-fdp/portbeacon/backend/internal/ports"
@@ -71,11 +72,13 @@ func (s *Service) SampleHost(ctx context.Context) {
 	var lastDiskRead time.Time
 	var disk *host.Usage
 	var baseline *cpu.TimesStat
+	var drives host.DriveMeter
 	for {
 		probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		now := time.Now()
 		readDisk := now.Sub(lastDiskRead) >= time.Minute
 		sample, nextBaseline := host.Probe(probeCtx, baseline, disk, readDisk)
+		sample.Drives, sample.DiskWait = drives.Read(probeCtx)
 		cancel()
 		disk, baseline = sample.Disk, nextBaseline
 		if readDisk {
@@ -190,7 +193,7 @@ func differences(before, after []ports.Listener, at time.Time) []Event {
 func (s *Service) Call(ctx context.Context, method string, params json.RawMessage) (any, error) {
 	switch method {
 	case "health":
-		return map[string]int{"protocol": 1}, nil
+		return map[string]any{"protocol": 1, "projects": gate.Supported}, nil
 	case "ports":
 		s.mu.RLock()
 		defer s.mu.RUnlock()
@@ -281,6 +284,35 @@ func (s *Service) Call(ctx context.Context, method string, params json.RawMessag
 		return ports.Export(options.Directory, options.Format, snapshot.Listeners)
 	case "aiTools":
 		return tools.AI(ctx)
+	case "projects":
+		return s.projects(ctx)
+	case "gate":
+		return gate.Read()
+	case "gateJob":
+		var target struct {
+			Number int    `json:"number"`
+			Action string `json:"action"`
+		}
+		if err := json.Unmarshal(params, &target); err != nil {
+			return nil, fmt.Errorf("invalid job")
+		}
+		return nil, gate.Act(target.Number, target.Action)
+	case "gateSet":
+		// Only one of the two is there: the switch, or all changed limits.
+		var target struct {
+			On      *bool         `json:"on"`
+			Changes *gate.Changes `json:"changes"`
+		}
+		if err := json.Unmarshal(params, &target); err != nil {
+			return nil, fmt.Errorf("invalid queue settings")
+		}
+		var err error
+		if target.On != nil {
+			err = gate.Switch(*target.On)
+		} else if target.Changes != nil {
+			err = gate.Change(*target.Changes)
+		}
+		return nil, err
 	case "runtimes":
 		return tools.Runtimes(ctx)
 	case "ollamaUnload":

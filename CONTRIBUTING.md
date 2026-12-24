@@ -43,7 +43,7 @@ cd src-tauri && cargo test --features legacy
 [`ci.yml`](.github/workflows/ci.yml) is the source of truth for what must pass.
 
 Touching anything inside a `#[cfg(target_os = ...)]` block? Check the Windows
-target too — CI compiles all three, and a variable that only one platform's
+target too — CI compiles Linux and Windows, a release also macOS, and a variable that only one platform's
 branch uses is an unused variable on the others, which `-D warnings` turns
 into a red build. Homebrew's `llvm` ships the `llvm-rc` this needs:
 

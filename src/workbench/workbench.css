@@ -15,7 +15,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 button, input, select { font: inherit; }
-button, input[type="search"], select {
+button, input[type="search"], input[type="number"], select {
   border: 1px solid var(--rule);
   color: inherit;
   background: var(--control);
@@ -34,7 +34,8 @@ p { color: var(--muted); margin-top: 6px; font-size: 13px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 17px 0; font-size: 13px; color: var(--muted); }
 input[type="search"] { width: min(320px, 100%); }
 input[type="checkbox"] { accent-color: var(--accent); }
-.sheet { overflow: auto; border: 1px solid var(--rule); border-radius: 10px; }
+/* Relative, so that a hidden heading inside scrolls along and does not widen the page. */
+.sheet { position: relative; overflow: auto; border: 1px solid var(--rule); border-radius: 10px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; text-align: left; }
 th, td { padding: 9px 12px; border-bottom: 1px solid var(--rule); }
 thead { background: var(--control); font-size: 12px; }
@@ -62,16 +63,46 @@ button.danger { color: #ffbbae; background: #3b231f; border-color: #774742; }
 .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 16px; }
 .metric { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; min-width: 0; }
 .metric h3 { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
-.metric strong { font: 25px var(--mono); color: var(--accent); }
+.metric strong { font: 25px var(--mono); color: var(--accent); white-space: nowrap; }
+.metric small { font-size: 13px; color: var(--muted); }
 .metric-chart { height: 65px; display: flex; align-items: end; gap: 2px; border-bottom: 1px solid var(--rule); padding-top: 10px; }
 .metric-chart div { background: var(--accent); border-radius: 2px 2px 0 0; min-width: 1px; flex: 1; }
 .device-group { margin: 20px 0; }
-.device-group h3 { margin: 0 0 10px; font-size: 15px; }
+.device-group > h3 { margin: 0 0 10px; font-size: 15px; }
 .device-group td button { text-transform: capitalize; }
+/* Cuts the start: the end is what tells two worktrees of a project apart. */
+.tail { direction: rtl; text-align: left; }
+.part { background: var(--surface); }
+.part td:first-child { padding-left: 28px; }
+.below { margin-top: 18px; }
+.hint { color: var(--muted); font-size: 12px; margin-top: 4px; min-width: 150px; }
+.queue-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.queue-off p { margin: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 16px 0; }
+.facts dt { margin: 0; }
+.facts dd { font-size: 18px; color: var(--accent); }
+.problem { color: #ffaaa4; }
+[data-theme="light"] .problem { color: #962219; }
+.limit { flex-wrap: wrap; }
+.limit > label { cursor: default; flex: 1 1 180px; }
+.limit-value { margin-left: auto; }
+.limit-value { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.limit-value input { width: 84px; text-align: right; }
+.limit-value span { width: 26px; }
+.connections { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 32px; min-width: 0; }
+.wide { width: min(680px, 92vw); }
+.files dd { background: var(--control); padding: 8px 10px; border-radius: 7px; margin-top: 6px; }
+.files dt { overflow-wrap: anywhere; }
+.crumbs { display: flex; align-items: center; gap: 12px; }
+.ports-list { font-family: var(--mono); overflow-wrap: anywhere; }
+.names { list-style: none; margin: 14px 0 0; padding: 0; font: 12px var(--mono); max-height: 40vh; overflow: auto; }
+.names li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.names span { color: var(--muted); white-space: nowrap; }
 .log-dialog { width: min(840px, 90vw); }
 .log-output { min-height: 150px; max-height: 55vh; white-space: pre-wrap; overflow: auto; background: var(--control); padding: 12px; border-radius: 7px; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }
 .settings-list { margin: 18px 0; }
 .setting { display: flex; align-items: center; justify-content: space-between; padding: 14px; gap: 12px; }
+.setting > input { flex: none; }
 .setting + .setting { border-top: 1px solid var(--rule); }
 .setting small { display: block; margin-top: 4px; color: var(--muted); }
 :root[data-theme="light"] {

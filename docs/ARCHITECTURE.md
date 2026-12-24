@@ -53,6 +53,30 @@ stop does not hold up the port list.
 - A process is always named by PID **and** start time, so a reused PID is refused.
 - The core exits when its standard input closes, so it never outlives the app.
 
+### The queue for agents
+
+Linux only, in [`backend/internal/gate`](../backend/internal/gate). `portbeacon-core`
+has two more ways to start, decided in `gate.Main`:
+
+- **Under another name.** A folder on the agent's `PATH` holds links such as `npm` that
+  lead to a copy of the core. Started that way it waits for its turn and then becomes
+  the real `npm` with `exec`.
+- **As `portbeacon-core gate …`**: the commands `on`, `off`, `status` and `set`, and two
+  for internal use: `hook`, which Claude Code calls, and `watch`, which measures a
+  command from outside.
+
+No process coordinates them. They share a folder in `/tmp`, where each job is a locked
+file, and the window reads the same files. What must hold:
+
+- If anything in the queue fails, the command runs. So `wait` returns on every error.
+- `decide` has no side effects. Every rule for starting is in it, and tested there.
+- Nothing about a job depends on a PID: Codex's sandbox numbers processes on its own.
+- Arguments are kept only as a hash, because they can hold secrets.
+- Only the entries of PortBeacon are changed in the developer's files, byte by byte.
+
+The [design](superpowers/specs/2026-12-24-projects-and-queue-design.md) has the reasons
+and the measurements.
+
 ## Legacy app
 
 ```mermaid
@@ -84,6 +108,6 @@ flowchart LR
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | push to `main`, pull requests | Checks, lint, tests and debug bundles on macOS, Linux and Windows |
+| [`ci.yml`](../.github/workflows/ci.yml) | push to `main`, pull requests | Checks, lint, tests and debug bundles on Linux and Windows; macOS is built by `release.yml` |
 | [`audit.yml`](../.github/workflows/audit.yml) | push to `main`, pull requests, weekly | Known vulnerabilities in npm, Cargo and Go dependencies |
 | [`release.yml`](../.github/workflows/release.yml) | a `v*` tag | Drafts a release with notes, installers and build provenance |

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/namdang-fdp/portbeacon/backend/internal/gate"
 	"github.com/namdang-fdp/portbeacon/backend/internal/service"
 )
 
@@ -78,6 +79,7 @@ func serve(ctx context.Context, input io.Reader, output io.Writer, app *service.
 }
 
 func run() error {
+	gate.Prepare()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	app := service.New(ctx)
@@ -88,6 +90,9 @@ func run() error {
 }
 
 func main() {
+	if code, handled := gate.Main(os.Args); handled {
+		os.Exit(code)
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
