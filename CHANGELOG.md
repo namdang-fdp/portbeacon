@@ -15,9 +15,14 @@ All notable changes to this project are documented here. The format follows
   it started, such as MCP servers, and lists those programs. Memory moved to swap is
   included and shown. macOS and Windows report less, so the figure there is marked
   as an estimate.
-- On Linux, `portbeacon-core gate on` queues heavy commands that Claude Code and Codex
-  start. A build, a test or a container waits by itself while the machine has no room
-  for it, and `gate off` puts everything back.
+- **Projects** (Linux) shows what each Git repository uses with all its worktrees:
+  agents, containers, ports and RAM. It can stop the containers of a worktree that no
+  agent works in.
+- **Queue heavy commands from agents** (Linux), in **Settings** and off by default. A
+  build, a test or a container that Claude Code or Codex starts waits by itself while
+  the machine has no room for it. **Projects** shows who runs and who waits, and lets
+  one start now or cancels it. PortBeacon suggests the four limits from the hardware,
+  and each can be changed. `portbeacon-core gate` does the same from a terminal.
 
 ### Changed
 

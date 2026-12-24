@@ -1,12 +1,14 @@
 import { Overview, memory } from "./Overview.jsx";
 import {
   PortsIcon, HistoryIcon, CpuIcon, DockerIcon, DevicesIcon, LogsIcon,
-  GearIcon, SearchIcon, DownloadIcon, ArrowIcon, BranchIcon,
+  GearIcon, SearchIcon, DownloadIcon, ArrowIcon, BranchIcon, HomeIcon,
 } from "../icons";
 import React, { useEffect, useRef, useState } from "react";
 import { Docker } from "./Docker.jsx";
 import { Devices } from "./Devices.jsx";
 import { Tools } from "./Tools.jsx";
+import { Projects } from "./Projects.jsx";
+import { QueueSettings } from "./QueueSettings.jsx";
 import { StopBatch } from "./StopBatch.jsx";
 import { Settings } from "./Settings.jsx";
 import { initialPreference, writePreference } from "./preferences.js";
@@ -26,6 +28,7 @@ function endpoint(address, port) {
 
 const views = [
   ["ports", "Listening ports", PortsIcon],
+  ["projects", "Projects", HomeIcon],
   ["activity", "Port activity", HistoryIcon],
   ["system", "System", CpuIcon],
   ["docker", "Docker", DockerIcon],
@@ -297,11 +300,14 @@ function App() {
   const [process, setProcess] = useState(null);
   const [batch, setBatch] = useState(null);
   const { ports, metrics, error } = useSnapshot();
+  // Projects and their queue work on Linux only.
+  const [projects, setProjects] = useState(false);
+  useEffect(() => { request("health").then(core => setProjects(core.projects)).catch(() => {}); }, []);
   return <div className="app-shell">
     <header className="topbar">
       <h1><img src="/portbeacon-logo.svg" alt="" />PortBeacon</h1>
       <nav aria-label="Views">
-        {views.map(([id, label, Icon]) =>
+        {views.filter(([id]) => id !== "projects" || projects).map(([id, label, Icon]) =>
           <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => setView(id)}>
             <Icon />{label}
           </button>)}
@@ -314,7 +320,7 @@ function App() {
     <main className={view === "ports" ? "dashboard" : ""}>
       {error && <p className="notice" role="status">{error}</p>}
       <section aria-label={views.find(([id]) => id === view)[1]}>
-        {view === "ports" ? <Ports snapshot={ports} onInspect={setProcess} onSweep={() => setBatch({ process: null })} /> : view === "activity" ? <History /> : view === "system" ? <System metrics={metrics} /> : view === "docker" ? <Docker request={request} /> : view === "devices" ? <Devices request={request} /> : view === "tools" ? <Tools request={request} onInspect={setProcess} /> : <Settings theme={theme} onTheme={setTheme} />}
+        {view === "ports" ? <Ports snapshot={ports} onInspect={setProcess} onSweep={() => setBatch({ process: null })} /> : view === "projects" ? <Projects request={request} onSettings={() => setView("settings")} /> : view === "activity" ? <History /> : view === "system" ? <System metrics={metrics} /> : view === "docker" ? <Docker request={request} /> : view === "devices" ? <Devices request={request} /> : view === "tools" ? <Tools request={request} onInspect={setProcess} /> : <Settings theme={theme} onTheme={setTheme} queue={projects && <QueueSettings request={request} />} />}
       </section>
       {view === "ports" && <Overview metrics={metrics} listeners={ports?.listeners ?? []} />}
     </main>

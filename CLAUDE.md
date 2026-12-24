@@ -35,6 +35,8 @@ Vite alone (`npm run dev`) renders in Chromium — useful for fast UI work, but
 | `backend/internal/service` | The poller, snapshot, history, and the `Call` switch |
 | `backend/internal/ports` | Listeners, families, stop, Fast Kill candidates, export |
 | `backend/internal/{docker,devices,tools,host,logs}` | One integration each |
+| `backend/internal/gate` | The queue for agents' heavy commands. Linux only; `other.go` answers elsewhere |
+| `backend/internal/projects` | Which repository and worktree a folder belongs to |
 | `src-tauri/src/bridge.rs` | Starts the core, matches replies to requests, method allow list |
 | `src-tauri/src/workbench_tray.rs` | Show / Hide / Quit |
 | `src/workbench/` | The window. English only |
@@ -47,6 +49,7 @@ Vite alone (`npm run dev`) renders in Chromium — useful for fast UI work, but
   name. Use `ports.Name`, never `NameWithContext`.
 - Never `CombinedOutput` on something that gets parsed: tools warn on stderr.
 - The same program back on its own port is a restart, not a takeover.
+- In `gate`, any failure must let the command run, and arguments are only stored hashed.
 
 **Everything below is about the legacy app** unless it names Go. The reasoning
 carries over; the file names do not.

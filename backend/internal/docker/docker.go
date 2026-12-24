@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,8 @@ type Container struct {
 	Status  string `json:"Status"`
 	Ports   string `json:"Ports"`
 	Project string `json:"Project"`
+	// Folder is where Docker Compose was started.
+	Folder string `json:"Folder"`
 }
 
 var containerID = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
@@ -96,12 +99,30 @@ func parseList(raw []byte) ([]Container, error) {
 		for _, label := range strings.Split(item.Labels, ",") {
 			if value, ok := strings.CutPrefix(label, "com.docker.compose.project="); ok {
 				item.Project = value
-				break
+			}
+			if value, ok := strings.CutPrefix(label, "com.docker.compose.project.working_dir="); ok {
+				item.Folder = value
 			}
 		}
 		list = append(list, item.Container)
 	}
 	return list, scan.Err()
+}
+
+var published = regexp.MustCompile(`:(\d+)(?:-(\d+))?->`)
+
+// HostPorts are the ports of this machine that lead to the container. Docker's own
+// process holds them, so nothing else tells where they belong.
+func (c Container) HostPorts() []uint32 {
+	var found []uint32
+	for _, match := range published.FindAllStringSubmatch(c.Ports, -1) {
+		first, _ := strconv.ParseUint(match[1], 10, 16)
+		last, _ := strconv.ParseUint(match[2], 10, 16)
+		for port := first; port <= max(first, min(last, first+50)); port++ {
+			found = append(found, uint32(port))
+		}
+	}
+	return found
 }
 
 func List(ctx context.Context) ([]Container, error) {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 
-export function Settings({ theme, onTheme }) {
+export function Settings({ theme, onTheme, queue }) {
   const [autostart, setAutostart] = useState(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -37,5 +37,6 @@ export function Settings({ theme, onTheme }) {
       </label>
     </div>
     {error && <p className="notice" role="status">{error}</p>}
+    {queue}
   </>;
 }

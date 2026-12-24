@@ -72,6 +72,12 @@ the process together with everything it started.
   a disk.
 - **Docker.** Containers on the local Docker socket, grouped by Compose project:
   start, stop, restart, and follow their logs.
+- **Projects** (Linux). What each Git repository uses right now, with all its
+  worktrees: agents, containers, ports and RAM. Stop the containers of a worktree
+  nobody works in any more.
+- **A queue for coding agents** (Linux, off until you turn it on). When Claude Code
+  or Codex starts a build, a test or a container and the machine has no room for it,
+  the command waits and starts by itself later. [More below](#stop-ten-agents-from-overloading-the-machine).
 - **Devices.** Start, stop, restart and reset Android emulators and iOS
   simulators, and read their logs.
 - **Local tools.** Running AI tools such as Claude, Codex, Ollama and llama.cpp,
@@ -151,6 +157,33 @@ confirm.
 The **Devices** view. Restart keeps the data. Reset erases it, and says so
 before you agree.
 
+### Stop ten agents from overloading the machine
+
+Linux only. Turn on **Queue heavy commands from agents** in **Settings**. PortBeacon
+first shows which files it changes and the exact lines: a hook in Claude Code's
+settings, and one line in your shell's startup file that acts only for Codex.
+
+From then on, a heavy command of an agent starts only when there is enough free RAM,
+the disk is not busy, and not too many others run. Otherwise it waits in line, and the
+agent is told to keep waiting. **Projects** shows who runs and who waits, with **Run
+now** and **Cancel**. Your own terminal is never held back.
+
+Settings suggests limits from your RAM, processor and disk, and you can change each one.
+PortBeacon does not need to stay open. It remembers how much memory and time each kind
+of command took, but never its arguments. Turning it off puts the files back.
+
+The same from a terminal, with the `portbeacon-core` that is installed next to the app:
+
+```bash
+portbeacon-core gate on       # shows the changes and asks
+portbeacon-core gate status
+portbeacon-core gate set jobs 3
+portbeacon-core gate off
+```
+
+A command that an agent calls by its full path does not wait, and other agents than
+these two are not covered yet.
+
 ## FAQ
 
 ### Is PortBeacon free?
@@ -160,7 +193,8 @@ Yes. MIT licensed, no paid tier, no account.
 ### Does it send anything over the network?
 
 No. There is no telemetry, no update check and no analytics. It reads local
-process and socket state and writes only when you export a file.
+process and socket state. It writes when you export a file, and when you use the
+queue for agents.
 
 ### Do I need sudo or admin rights?
 
