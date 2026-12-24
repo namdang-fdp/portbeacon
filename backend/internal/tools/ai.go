@@ -137,8 +137,10 @@ var (
 	inlineCode = regexp.MustCompile(`^(-[A-Za-z]*[cep]|--eval|--print)$`)
 )
 
-// describe names what a launcher such as node or uv runs. Options, addresses and
-// inline code are never shown, because they can hold secrets.
+// describe names what a launcher such as node or uv runs. It skips options,
+// addresses and inline code, which can hold secrets.
+// shortcut: the separate value of an option before the program is taken for the
+// program; list each launcher's options if that turns up in real use.
 func describe(name string, arguments []string) (string, string) {
 	if len(arguments) == 1 {
 		// npm replaces its arguments with one line of text.

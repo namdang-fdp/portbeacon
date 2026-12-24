@@ -71,6 +71,7 @@ func TestDescribeNamesTheProgramAndHidesTheRest(t *testing.T) {
 		{[]string{"npm exec browser-mcp@latest --profile secret"}, "browser-mcp@latest", "browser-mcp@latest"},
 		{[]string{"python3.13", "-m", "notes_mcp"}, "notes_mcp", "notes_mcp"},
 		{[]string{"uvx", "--from", "git+https://secret@example.com/x", "x-mcp"}, "x-mcp", "x-mcp"},
+		{[]string{"uvx", "--from", "x-package", "x-mcp"}, "x-package", "x-package"}, // the known limit
 		{[]string{"python3", "-Ic", "secret"}, "process", ""},
 		{[]string{"node", "--eval", "secret"}, "process", ""},
 		{[]string{"zsh", "-c", "secret"}, "process", ""},
