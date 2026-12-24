@@ -361,7 +361,9 @@ The established pattern, and it catches real bugs:
   to a `RefreshKind` saves ~1ms and was **not** worth the noise — the win was
   in what runs at all, not in how it is asked for.
 - GitHub Actions runs `npm run build`, `cargo fmt --check`, `cargo clippy -D
-  warnings` and `cargo test` on macOS, Linux and Windows. Nothing runs the UI.
+  warnings` and `cargo test` on Linux and Windows. macOS is only built for a
+  release tag, because pull requests hung for hours without a free machine; the
+  Go core gets `GOOS=darwin go vet`. Nothing runs the UI.
 - **Windows can be checked locally after all.** The `llvm-rc` that
   `tauri-winres` panics without ships with Homebrew's `llvm`:
 

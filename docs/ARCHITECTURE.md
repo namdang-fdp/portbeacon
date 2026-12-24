@@ -108,6 +108,6 @@ flowchart LR
 
 | Workflow | Runs on | Does |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | push to `main`, pull requests | Checks, lint, tests and debug bundles on macOS, Linux and Windows |
+| [`ci.yml`](../.github/workflows/ci.yml) | push to `main`, pull requests | Checks, lint, tests and debug bundles on Linux and Windows; macOS is built by `release.yml` |
 | [`audit.yml`](../.github/workflows/audit.yml) | push to `main`, pull requests, weekly | Known vulnerabilities in npm, Cargo and Go dependencies |
 | [`release.yml`](../.github/workflows/release.yml) | a `v*` tag | Drafts a release with notes, installers and build provenance |
