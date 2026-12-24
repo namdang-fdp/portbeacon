@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/namdang-fdp/portbeacon/backend/internal/ports"
 	"github.com/shirou/gopsutil/v4/process"
 )
 
@@ -34,26 +33,6 @@ func commandName(name string) string {
 	return strings.TrimSuffix(strings.ToLower(filepath.Base(name)), ".exe")
 }
 
-func aiName(name string) string {
-	switch commandName(name) {
-	case "claude":
-		return "Claude"
-	case "codex", "codex-app-server":
-		return "Codex"
-	case "ollama":
-		return "Ollama"
-	case "llama-server", "llama-cli":
-		return "llama.cpp"
-	case "comfyui":
-		return "ComfyUI"
-	case "vllm":
-		return "vLLM"
-	case "lmstudio", "lm studio":
-		return "LM Studio"
-	}
-	return ""
-}
-
 func info(ctx context.Context, p *process.Process, name string) Process {
 	resource := Process{Name: name, PID: p.Pid}
 	resource.StartedAt, _ = p.CreateTimeWithContext(ctx)
@@ -61,25 +40,6 @@ func info(ctx context.Context, p *process.Process, name string) Process {
 		resource.Memory = usage.RSS
 	}
 	return resource
-}
-
-func AI(ctx context.Context) ([]Process, error) {
-	processes, err := process.ProcessesWithContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]Process, 0)
-	for _, proc := range processes {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		executable := ports.Name(ctx, proc)
-		if name := aiName(executable); name != "" {
-			result = append(result, info(ctx, proc, name))
-		}
-	}
-	slices.SortFunc(result, func(a, b Process) int { return strings.Compare(a.Name, b.Name) })
-	return result, nil
 }
 
 func localOllama(ctx context.Context, args ...string) *exec.Cmd {

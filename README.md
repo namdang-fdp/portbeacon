@@ -72,7 +72,8 @@ the process together with everything it started.
 - **Devices.** Start, stop, restart and reset Android emulators and iOS
   simulators, and read their logs.
 - **Local tools.** Running AI tools such as Claude, Codex, Ollama and llama.cpp,
-  Ollama models you can unload, and JVM build daemons.
+  with the memory each one holds together with the programs it started, such as MCP
+  servers. Also Ollama models you can unload, and JVM build daemons.
 - **Export** the port list as CSV or JSON to your Downloads folder.
 - **Light and dark themes**, and start at login.
 - **No telemetry and no account.** It reads your machine, and that is all.
