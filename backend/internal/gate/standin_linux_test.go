@@ -72,6 +72,10 @@ func newBench(t *testing.T, l Limits) *bench {
 		t.Fatal(err)
 	}
 	b.queue = q
+	// A watcher still writes what it measured after its command has ended.
+	t.Cleanup(func() {
+		b.until("the watchers have ended", func() bool { return exec.Command("pgrep", "-f", "gate watching .*"+root).Run() != nil })
+	})
 	return b
 }
 
