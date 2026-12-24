@@ -70,7 +70,8 @@ trials also showed what the design has to handle:
 - Its sandbox can write to `/tmp`, but not to the home folder.
 - A plain file lock let a later command in first.
 - When the stand-in was killed, its place was freed while the real command ran on.
-  Handing the lock to the real command fixed that in the second trial.
+  Handing the lock to the real command fixes that: in a separate check it was held
+  until the command ended, then let go.
 - One Claude chat read "waiting, number 2 in line" as a second test run queued behind
   its own. The message has to say that this command has not started.
 
@@ -119,15 +120,16 @@ of those names. It starts in about 2.5 ms, and the installers need no new file.
   terminal is unaffected. It applies from the next command on. For zsh the
   file is `~/.zshenv`, which was tried. For bash it is the one its login shell reads,
   which was not.
-- **Orca** starts the same two programs and needs nothing of its own. Its Claude
-  chats read the developer's settings, and its separate Claude accounts carry a copy
-  of them. A Codex line in the shell's startup file works whichever settings folder
-  Orca gives Codex.
+- **Orca** starts the same two programs, and its Claude chats read the developer's
+  settings. An extra Claude account added in Orca reads its own copy of them, made by
+  Orca at some earlier moment. So `gate on` adds the hook to those copies too, `gate
+  off` removes it, and `gate status` lists each one. The Codex line sits in the
+  shell's startup file, so it does not matter which settings folder Orca gives Codex.
 
-Both files belong to the developer. Before the first change, a dialog names the
+These files belong to the developer. Before the first change, a dialog names the
 files and the exact lines. Everything else in them stays as it is, a copy is kept,
 a linked file is followed rather than replaced, and a settings file that does not
-parse is left alone with a message. If the stand-ins' folder is ever deleted, both
+parse is left alone with a message. If the stand-ins' folder is ever deleted, the
 changes do nothing.
 
 `portbeacon-core gate on`, `gate off` and `gate status` do the same as the switch, and
