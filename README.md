@@ -170,7 +170,8 @@ now** and **Cancel**. Your own terminal is never held back.
 
 Settings suggests limits from your RAM, processor and disk, and you can change each one.
 PortBeacon does not need to stay open. It remembers how much memory and time each kind
-of command took, but never its arguments. Turning it off puts the files back.
+of command took, but never its arguments. Turning it off puts the files back, so do
+that before you uninstall PortBeacon: the queue works without the app.
 
 The same from a terminal, with the `portbeacon-core` that is installed next to the app:
 
