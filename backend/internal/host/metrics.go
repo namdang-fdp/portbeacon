@@ -17,10 +17,12 @@ type Usage struct {
 }
 
 type Sample struct {
-	At     time.Time `json:"at"`
-	CPU    *float64  `json:"cpu"`
-	Memory *Usage    `json:"memory"`
-	Disk   *Usage    `json:"disk"`
+	At       time.Time `json:"at"`
+	CPU      *float64  `json:"cpu"`
+	Memory   *Usage    `json:"memory"`
+	Disk     *Usage    `json:"disk"`
+	Drives   []Drive   `json:"drives"`
+	DiskWait *float64  `json:"diskWait"`
 }
 
 func Probe(ctx context.Context, previousCPU *cpu.TimesStat, previousDisk *Usage, refreshDisk bool) (Sample, *cpu.TimesStat) {

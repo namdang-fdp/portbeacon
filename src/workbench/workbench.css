@@ -62,11 +62,12 @@ button.danger { color: #ffbbae; background: #3b231f; border-color: #774742; }
 .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 16px; }
 .metric { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; min-width: 0; }
 .metric h3 { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
-.metric strong { font: 25px var(--mono); color: var(--accent); }
+.metric strong { font: 25px var(--mono); color: var(--accent); white-space: nowrap; }
+.metric small { font-size: 13px; color: var(--muted); }
 .metric-chart { height: 65px; display: flex; align-items: end; gap: 2px; border-bottom: 1px solid var(--rule); padding-top: 10px; }
 .metric-chart div { background: var(--accent); border-radius: 2px 2px 0 0; min-width: 1px; flex: 1; }
 .device-group { margin: 20px 0; }
-.device-group h3 { margin: 0 0 10px; font-size: 15px; }
+.device-group > h3 { margin: 0 0 10px; font-size: 15px; }
 .device-group td button { text-transform: capitalize; }
 .log-dialog { width: min(840px, 90vw); }
 .log-output { min-height: 150px; max-height: 55vh; white-space: pre-wrap; overflow: auto; background: var(--control); padding: 12px; border-radius: 7px; font: 12px/1.5 var(--mono); overflow-wrap: anywhere; }

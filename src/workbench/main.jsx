@@ -240,25 +240,50 @@ function ProcessDialog({ target, onClose, onFamily }) {
   </dialog>;
 }
 
+// A reading this system never reports has no card. Without a max, the bars are drawn against the highest one shown.
+function Metrics({ series }) {
+  return <div className="metrics-grid">
+    {series.filter(({ always, values }) => always || values.some(value => value != null)).map(({ label, values, unit, scale = 1, max }) => {
+      const recent = values.slice(-24);
+      const current = recent.at(-1);
+      const top = max ?? Math.max(...recent.map(value => value ?? 0));
+      return <article className="metric" key={label}>
+        <h3>{label}</h3>
+        <strong>{current == null ? "—" : <>{(current / scale).toFixed(current / scale < 1000 ? 1 : 0)}{unit ? <small> {unit}</small> : "%"}</>}</strong>
+        <div className="metric-chart" aria-hidden="true">
+          {recent.map((value, index) => <div key={index} style={{ height: `${value == null ? 0 : Math.max(2, Math.min(top && 100 * value / top, 100))}%` }} />)}
+        </div>
+      </article>;
+    })}
+  </div>;
+}
+
 function System({ metrics }) {
-  const latest = metrics.at(-1);
   const ratio = usage => usage?.total ? 100 * usage.used / usage.total : null;
+  const drives = [...new Set(metrics.flatMap(sample => sample.drives.map(drive => drive.name)))].sort();
+  const driveSeries = name => {
+    const of = key => metrics.map(sample => sample.drives.find(drive => drive.name === name)?.[key]);
+    return [
+      { label: "Read", values: of("read"), unit: "MiB/s", scale: 1048576 },
+      { label: "Write", values: of("write"), unit: "MiB/s", scale: 1048576 },
+      { label: "Active time", values: of("active"), max: 100 },
+      { label: "Response time", values: of("latency"), unit: "ms" },
+      { label: "Temperature", values: of("temperature"), unit: "°C", max: 100 },
+    ];
+  };
   const series = [
-    { label: "CPU", values: metrics.map(sample => sample.cpu), current: latest?.cpu },
-    { label: "Memory", values: metrics.map(sample => ratio(sample.memory)), current: ratio(latest?.memory) },
-    { label: "Home volume", values: metrics.map(sample => ratio(sample.disk)), current: ratio(latest?.disk) },
+    { label: "CPU", values: metrics.map(sample => sample.cpu), max: 100, always: true },
+    { label: "Memory", values: metrics.map(sample => ratio(sample.memory)), max: 100, always: true },
+    { label: "Home volume", values: metrics.map(sample => ratio(sample.disk)), max: 100, always: true },
+    { label: "Waiting for disk", values: metrics.map(sample => sample.diskWait), max: 100 },
   ];
   return <>
     <div className="section-title"><div><h2>System activity</h2><p>Recent host measurements, sampled every five seconds.</p></div></div>
-    <div className="metrics-grid">
-      {series.map(({ label, values, current }) => <article className="metric" key={label}>
-        <h3>{label}</h3>
-        <strong>{current == null ? "—" : `${current.toFixed(1)}%`}</strong>
-        <div className="metric-chart" aria-hidden="true">
-          {values.slice(-24).map((value, index) => <div key={index} style={{ height: `${value == null ? 0 : Math.max(2, Math.min(value, 100))}%` }} />)}
-        </div>
-      </article>)}
-    </div>
+    <Metrics series={series} />
+    {drives.map(name => <div className="device-group" key={name}>
+      <h3>Disk {name}</h3>
+      <Metrics series={driveSeries(name)} />
+    </div>)}
   </>;
 }
 

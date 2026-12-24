@@ -71,11 +71,13 @@ func (s *Service) SampleHost(ctx context.Context) {
 	var lastDiskRead time.Time
 	var disk *host.Usage
 	var baseline *cpu.TimesStat
+	var drives host.DriveMeter
 	for {
 		probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		now := time.Now()
 		readDisk := now.Sub(lastDiskRead) >= time.Minute
 		sample, nextBaseline := host.Probe(probeCtx, baseline, disk, readDisk)
+		sample.Drives, sample.DiskWait = drives.Read(probeCtx)
 		cancel()
 		disk, baseline = sample.Disk, nextBaseline
 		if readDisk {

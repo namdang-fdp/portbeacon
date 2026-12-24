@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **System** shows each disk's read and write speed, its response time (macOS and
+  Linux), and its active time and temperature (Linux). On Linux it also shows how
+  much of the time something was stuck waiting for a disk.
+
 ## [1.0.0]
 
 The first PortBeacon release. PortBeacon is based on

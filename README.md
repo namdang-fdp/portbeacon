@@ -66,7 +66,10 @@ the process together with everything it started.
   *and* start time, so a reused PID is never stopped by mistake.
 - **Port activity.** What opened, what closed, and when a different program took
   a port over, for as long as the app has been running.
-- **System.** Recent CPU, memory and home volume use.
+- **System.** Recent CPU, memory and home volume use, and each disk's read and
+  write speed. macOS and Linux add its response time. Linux also adds its active
+  time, its temperature, and how much of the time something was stuck waiting for
+  a disk.
 - **Docker.** Containers on the local Docker socket, grouped by Compose project:
   start, stop, restart, and follow their logs.
 - **Devices.** Start, stop, restart and reset Android emulators and iOS
