@@ -90,7 +90,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16.0
           working-directory: backend
